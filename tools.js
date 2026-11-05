@@ -1,8 +1,8 @@
 /**
  * dsh-myinfo — agent 工具：personal_identity / personal_career /
- * personal_relations / personal_reflections / personal_assets，外加一次性
- * 摘要工具 personal_context（对话中实时拉取用户个人上下文）与跨档案模糊
- * 搜索 personal_search（一个关键词查六类数据）。
+ * personal_relations / personal_reflections / personal_matters /
+ * personal_assets，外加一次性摘要工具 personal_context（对话中实时拉取
+ * 用户个人上下文）与跨档案模糊搜索 personal_search（一个关键词查全部类别）。
  *
  * 工具是档案的唯一写入方之一（另一方是设置页面板）；两者共用 store.js
  * 的校验与 mutate 事务。list/get 返回结构化 JSON，render 同时给出可读
@@ -11,6 +11,7 @@
 import {
 	StoreError, accountEntry, careerEntry, holdingEntry, identityPatch,
 	loadProfile, mutate, profileView, reflectionEntry, relationEntry, validId,
+	matterEntry,
 } from './store.js';
 import { nextIdIn } from './ids.js';
 
@@ -101,6 +102,26 @@ function renderReflections(view) {
 	return lines.join('\n');
 }
 
+function renderMatters(view) {
+	const STATUS_LABELS = { open: '进行中', done: '已完成', dropped: '已放弃' };
+	const matters = view.matters || [];
+	if (matters.length === 0) return '### 人生事项\n（空，用 personal_matters 的 add 动作记录一件有始有终的事）';
+	const lines = ['### 人生事项（进行中在前）'];
+	for (const entry of matters) {
+		const subjects = (entry.subjects ?? []).length > 0 ? `｜主体：${entry.subjects.join('、')}` : '';
+		const window = `${entry.start || '—'} → ${entry.status === 'open' ? '（未结束）' : entry.end || STATUS_LABELS[entry.status]}`;
+		lines.push(`\n**${entry.title}** [${STATUS_LABELS[entry.status] ?? entry.status}] ${window}${subjects}`);
+		if (entry.content) lines.push(entry.content.replace(/\n/g, ' ').slice(0, 160));
+		for (const stage of entry.stages) {
+			const mark = stage.done ? 'x' : ' ';
+			const date = stage.date ? `${stage.date} ` : '';
+			lines.push(`- [${mark}] ${date}${stage.label}`);
+		}
+		if (entry.notes) lines.push(`备注：${entry.notes}`);
+	}
+	return lines.join('\n');
+}
+
 function renderAssets(view) {
 	const lines = ['### 资产台账'];
 	const { accounts, holdings, totals } = view.assets;
@@ -153,6 +174,8 @@ function contextDigest(profile) {
 	const assets = view.assets || { accounts: [], holdings: [], totals: { totals: {} } };
 	const totals = (assets.totals && assets.totals.totals) || {};
 	const accountName = new Map(assets.accounts.map((x) => [x.id, x.name]));
+	const matters = view.matters || [];
+	const openMatters = matters.filter((x) => x.status === 'open').slice(0, 5);
 	return {
 		identity: view.identity,
 		currentJob: current === null ? null : {
@@ -165,6 +188,15 @@ function contextDigest(profile) {
 		careerCount: career.length,
 		relations: relations.slice(0, 8).map((x) => ({ name: x.name, relation: x.relation, group: x.group || '' })),
 		relationCount: relations.length,
+		openMatters: openMatters.map((x) => ({
+			id: x.id,
+			title: x.title,
+			subjects: x.subjects ?? [],
+			start: x.start || '',
+			nextStage: x.nextStage === null ? null : { date: x.nextStage.date || '', label: x.nextStage.label },
+			pendingStages: x.pendingStages,
+		})),
+		matterCount: matters.length,
 		latestReflection: latest === null ? null : {
 			date: latest.date,
 			title: latest.title || '',
@@ -215,6 +247,13 @@ function renderContext(digest) {
 	} else {
 		lines.push('**最新感悟**：暂无记录');
 	}
+	if ((digest.openMatters ?? []).length > 0) {
+		const items = digest.openMatters.map((m) => {
+			const next = m.nextStage ? `（下一步${m.nextStage.date ? ' ' + m.nextStage.date : ''}：${m.nextStage.label}）` : '';
+			return `${m.title}${next}`;
+		});
+		lines.push(`**进行中的事项**：${items.join('；')}`);
+	}
 	const buckets = Object.entries(digest.assets.totals || {});
 	if (buckets.length === 0 && digest.assets.accountCount === 0) {
 		lines.push('**资产**：暂无记录');
@@ -230,7 +269,7 @@ function renderContext(digest) {
 			lines.push(`主要持仓：${digest.assets.topHoldings.map((x) => `${x.name || x.code}(${x.code}) ×${x.shares}${x.marketValue === null ? '' : '，市值 ' + fmtMoney(x.marketValue)}`).join('；')}`);
 		}
 	}
-	lines.push('\n（各类完整明细可用 personal_identity / personal_career / personal_relations / personal_reflections / personal_assets 查询与更新。）');
+	lines.push('\n（各类完整明细可用 personal_identity / personal_career / personal_relations / personal_reflections / personal_matters / personal_assets 查询与更新。）');
 	return lines.join('\n');
 }
 
@@ -240,7 +279,7 @@ function renderContext(digest) {
 
 const CATEGORY_LABELS = {
 	identity: '基本信息', career: '工作经历', relations: '周围的人',
-	reflections: '人生感悟', accounts: '资产账户', holdings: '持仓',
+	reflections: '人生感悟', matters: '人生事项', accounts: '资产账户', holdings: '持仓',
 };
 
 const ACCOUNT_KIND_LABELS = { bank: '银行卡', pay: '支付软件', stock: '股票账户' };
@@ -296,6 +335,22 @@ function searchableRecords(view) {
 			fields: keep([
 				['date', '日期', entry.date], ['title', '标题', entry.title],
 				['content', '正文', entry.content], ['tags', '标签', (entry.tags ?? []).join(' ')],
+			]),
+			entry,
+		});
+	}
+	for (const entry of view.matters ?? []) {
+		records.push({
+			category: 'matters',
+			id: entry.id,
+			title: entry.title,
+			subtitle: entry.status === 'open' ? '进行中' : entry.status === 'done' ? '已完成' : '已放弃',
+			fields: keep([
+				['title', '事项', entry.title], ['content', '内容', entry.content],
+				['subjects', '涉及主体', (entry.subjects ?? []).join(' ')],
+				['start', '开始', entry.start], ['end', '结束', entry.end],
+				['stages', '阶段节点', (entry.stages ?? []).map((s) => `${s.date || ''} ${s.label}`).join(' ')],
+				['notes', '备注', entry.notes], ['tags', '标签', (entry.tags ?? []).join(' ')],
 			]),
 			entry,
 		});
@@ -625,6 +680,7 @@ function upsertInto(listFn, kind, value, id, label) {
 function careerList(profile) { return profile.career; }
 function relationList(profile) { return profile.relations; }
 function reflectionList(profile) { return profile.reflections; }
+function matterList(profile) { return profile.matters; }
 function accountList(profile) { return profile.assets.accounts; }
 function holdingList(profile) { return profile.assets.holdings; }
 
@@ -694,6 +750,36 @@ const REFLECTION_ENTRY_SCHEMA = {
 		tags: { type: 'array', items: { type: 'string' }, description: '标签' },
 	},
 	required: ['date', 'content'],
+	additionalProperties: false,
+};
+
+const MATTER_STAGE_SCHEMA = {
+	type: 'object',
+	description: '阶段节点',
+	properties: {
+		date: { type: 'string', description: '日期 YYYY-MM-DD（可空 = 无确定日期的节点）' },
+		label: { type: 'string', description: '节点内容（必填），如 还银行 A 100,000 / HR 四必问' },
+		done: { type: 'boolean', description: '是否已达成，默认 false' },
+	},
+	required: ['label'],
+	additionalProperties: false,
+};
+
+const MATTER_ENTRY_SCHEMA = {
+	type: 'object',
+	description: '完整人生事项条目（add/update 必填；update 整体替换，未填字段清空）',
+	properties: {
+		title: { type: 'string', description: '事项名（必填），如 X 公司 offer / 贷款清偿' },
+		content: { type: 'string', description: '事件内容（markdown）' },
+		subjects: { type: 'array', items: { type: 'string' }, description: '涉及主体：人/公司/机构' },
+		start: { type: 'string', description: '开始节点 YYYY-MM-DD（可空）' },
+		end: { type: 'string', description: '结束节点 YYYY-MM-DD（可空；事项完成时填）' },
+		status: { type: 'string', enum: ['open', 'done', 'dropped'], description: '是否结束：open 进行中 / done 已完成 / dropped 已放弃，默认 open' },
+		stages: { type: 'array', items: MATTER_STAGE_SCHEMA, description: '阶段节点列表（stage 动作可单独打勾）' },
+		notes: { type: 'string', description: '备注' },
+		tags: { type: 'array', items: { type: 'string' }, description: '标签' },
+	},
+	required: ['title'],
 	additionalProperties: false,
 };
 
@@ -887,6 +973,63 @@ export function buildTools() {
 					return { ...result, profile: profileView(loadProfile()) };
 				}
 				throw new StoreError('action 需是 list / add / update / delete');
+			},
+		},
+		{
+			name: 'personal_matters',
+			description:
+				'管理人生事项（list 进行中在前）：一件有始有终的事，含开始节点、阶段节点（可打勾）、是否结束、事件内容与涉及主体。' +
+				'offer/还款/搬家/手术这类跨周跨月的事用本工具跟踪；add/update/delete 增删改，stage 按 label 子串给某个阶段节点打勾/取消。' +
+				'用户提到某件事的进展、节点完成或告一段落时更新对应事项。',
+			parameters: {
+				type: 'object',
+				properties: {
+					action: { type: 'string', enum: ['list', 'add', 'update', 'delete', 'stage'], description: '操作类型' },
+					id: idField('人生事项'),
+					entry: MATTER_ENTRY_SCHEMA,
+					stage: { type: 'string', description: 'stage 动作必填：阶段节点 label 的子串（取第一个命中）' },
+					done: { type: 'boolean', description: 'stage 动作：该节点是否达成，默认 true' },
+				},
+				required: ['action'],
+				additionalProperties: false,
+			},
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderMatters(v && v.profile !== undefined ? v.profile : v)) },
+			async execute(rawArgs) {
+				const args = rawArgs || {};
+				const action = str(args, 'action');
+				if (action === 'list') return profileView(loadProfile());
+				if (action === 'stage') {
+					const stageLabel = str(args, 'stage');
+					if (stageLabel === '') throw new StoreError('stage 动作需要提供 stage（节点 label 子串）');
+					const done = args.done !== false;
+					const { result } = mutate((profile) => {
+						const id = str(args, 'id');
+						if (!validId(id)) throw new StoreError('人生事项 id 非法');
+						const entry = profile.matters.find((x) => x.id === id);
+						if (entry === undefined) throw new StoreError(`人生事项 id=${id} 不存在`);
+						const stages = Array.isArray(entry.stages) ? entry.stages : [];
+						const index = stages.findIndex((s) => String(s.label ?? '').includes(stageLabel));
+						if (index < 0) throw new StoreError(`阶段节点没找到（子串"${stageLabel}"）`);
+						stages[index] = { ...stages[index], done };
+						entry.stages = stages;
+						entry.updatedAt = new Date().toISOString();
+						return { id, stage: stages[index].label, done };
+					});
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
+					throw new StoreError('update 需要提供 id（先 list 查询）');
+				}
+				if (action === 'add' || action === 'update') {
+					const value = matterEntry(args.entry);
+					const { result } = upsertInto(matterList, 'matter', value, action === 'update' ? str(args, 'id') : '', '人生事项');
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				if (action === 'delete') {
+					const { result } = removeFrom(matterList, str(args, 'id'), '人生事项');
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				throw new StoreError('action 需是 list / add / update / delete / stage');
 			},
 		},
 		{

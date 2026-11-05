@@ -1,9 +1,9 @@
 /**
- * id 生成（单一来源）：前缀 c/r/f/a/h + 序号。
+ * id 生成（单一来源）：前缀 c/r/f/a/h/m + 序号。
  * 序号取 max(列表当前最大, meta.idSeq 水位线) + 1 并回写水位线——
  * 删除最大 id 条目后新条目不会复用旧 id，避免外部引用歧义（design.md §3.2）。
  */
-const PREFIX = { career: 'c', relation: 'r', reflection: 'f', account: 'a', holding: 'h' };
+const PREFIX = { career: 'c', relation: 'r', reflection: 'f', account: 'a', holding: 'h', matter: 'm' };
 
 export function nextIdIn(list, kind, meta) {
 	const prefix = PREFIX[kind];

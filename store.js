@@ -72,6 +72,7 @@ export function emptyProfile() {
 		career: [],
 		relations: [],
 		reflections: [],
+		matters: [],
 		assets: { accounts: [], holdings: [] },
 		meta: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), idSeq: {} },
 	};
@@ -96,7 +97,7 @@ function normalizeProfile(doc) {
 		}
 		return null;
 	};
-	for (const key of ['career', 'relations', 'reflections']) {
+	for (const key of ['career', 'relations', 'reflections', 'matters']) {
 		if (Array.isArray(doc[key])) profile[key] = doc[key].filter(isEntry);
 	}
 	const assets = (doc.assets !== null && typeof doc.assets === 'object') ? doc.assets : {};
@@ -306,6 +307,47 @@ export function reflectionEntry(input) {
 	};
 }
 
+export const MATTER_STATUSES = ['open', 'done', 'dropped'];
+
+/** 事项阶段节点：标签必填（做什么），日期可选（何时）。 */
+function stageEntry(input) {
+	if (input === null || typeof input !== 'object') throw new StoreError('stage 需是对象');
+	return {
+		date: ymd(input.date, { label: 'stage.date' }),
+		label: line(input.label, { max: 160, required: true, label: 'stage.label' }),
+		done: input.done === true,
+	};
+}
+
+function stageList(value) {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value)) throw new StoreError('stages 需是数组');
+	return value.map(stageEntry);
+}
+
+/**
+ * 人生事项条目：一件有始有终的事（offer、还款、搬家、手术……）。
+ * title=事情本身；start=开始节点；stages=阶段节点（可打勾）；status=是否结束。
+ */
+export function matterEntry(input) {
+	if (input === null || typeof input !== 'object') throw new StoreError('matter 需是对象');
+	const status = MATTER_STATUSES.includes(input.status) ? input.status : 'open';
+	const start = ymd(input.start, { label: 'start' });
+	const end = ymd(input.end, { label: 'end' });
+	if (end !== '' && start !== '' && end < start) throw new StoreError('end 不能早于 start');
+	return {
+		title: line(input.title, { max: 120, required: true, label: 'title' }),
+		content: text(input.content, { max: 20000, label: 'content' }),
+		subjects: tags(input.subjects),
+		start,
+		end,
+		status,
+		stages: stageList(input.stages),
+		notes: line(input.notes, { max: 2000, label: 'notes' }),
+		tags: tags(input.tags),
+	};
+}
+
 export const ACCOUNT_KINDS = ['bank', 'pay', 'stock'];
 
 /** 资产账户条目：银行卡(bank)/支付软件(pay)/股票账户(stock)的余额。 */
@@ -399,15 +441,29 @@ export function assetsView(assets) {
 	return { totals, accountCount: accounts.length, holdingCount: holdings.length };
 }
 
+/** 事项视图：status==='open' 排前；其余按开始节点倒序，空开始垫底。附派生 nextStage。 */
+function matterViewEntry(entry) {
+	const stages = Array.isArray(entry.stages) ? entry.stages : [];
+	const nextStage = stages.find((stage) => !stage.done) ?? null;
+	const pending = stages.filter((stage) => !stage.done).length;
+	return { ...entry, stages, nextStage, pendingStages: pending };
+}
+
 /** 全档案视图：面板 GET 返回这个（含派生字段，不含内部约定）。 */
 export function profileView(profile) {
 	const career = [...profile.career].sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
 	const reflections = [...profile.reflections].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+	const rank = (m) => (m.status === 'open' ? 0 : 1);
+	const matters = [...(profile.matters ?? [])].sort((a, b) =>
+		(rank(a) - rank(b))
+		|| String(b.start ?? '').localeCompare(String(a.start ?? '')),
+	);
 	return {
 		identity: { ...profile.identity, age: ageOf(profile.identity.birthDate) },
 		career: career.map((entry) => ({ ...entry, current: !entry.endDate })),
 		relations: [...profile.relations],
 		reflections,
+		matters: matters.map(matterViewEntry),
 		assets: {
 			...profile.assets,
 			totals: assetsView(profile.assets),

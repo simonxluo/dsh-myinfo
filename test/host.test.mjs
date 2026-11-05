@@ -298,5 +298,67 @@ if (!clientSrc.includes('function useLiveQuotes')) throw new Error('useLiveQuote
 if (!clientSrc.includes('function liveAssets')) throw new Error('liveAssets helper missing');
 if (!clientSrc.includes('"q.live"')) throw new Error('live locale keys missing');
 
+// --- matters: add / list / stage / update / delete / search / context ---
+const matters = byName.get('personal_matters');
+if (matters === undefined) throw new Error('personal_matters tool missing');
+const addMatter = await matters.execute({ action: 'add', entry: {
+	title: '贷款清偿',
+	content: '银行 A 30 万 + 银行 B 6 万',
+	subjects: ['银行 A', '银行 B'],
+	start: '2026-10-26',
+	stages: [
+		{ date: '2026-10-28', label: '清仓 A', done: true },
+		{ date: '2026-11-13', label: '还银行 A 100,000', done: false },
+	],
+	notes: '还款钱不进仓位',
+} });
+equal(addMatter.action, 'add');
+equal(addMatter.id, 'm1');
+const mListView = await matters.execute({ action: 'list' });
+equal(mListView.matters.length, 1);
+equal(mListView.matters[0].status, 'open');
+equal(mListView.matters[0].pendingStages, 1, 'one pending stage derived');
+equal(mListView.matters[0].nextStage.label, '还银行 A 100,000', 'nextStage derived');
+// stage 打勾：按子串命中并翻 done
+const stageRes = await matters.execute({ action: 'stage', id: 'm1', stage: '还银行 A' });
+equal(stageRes.done, true);
+const mListView2 = await matters.execute({ action: 'list' });
+equal(mListView2.matters[0].pendingStages, 0);
+await rejects(() => matters.execute({ action: 'stage', id: 'm1', stage: '不存在的节点' }), /没找到/);
+// 校验：非法日期 / 空 label / end 早于 start
+await rejects(() => matters.execute({ action: 'add', entry: { title: 'X', stages: [{ date: '2026/11/13', label: 'Y' }] } }), /YYYY-MM-DD/);
+await rejects(() => matters.execute({ action: 'add', entry: { title: 'X', stages: [{ label: '' }] } }), /stage.label/);
+await rejects(() => matters.execute({ action: 'add', entry: { title: 'X', start: '2026-11-05', end: '2026-11-01' } }), /不能早于/);
+// update：整体替换 + status done
+const updMatter = await matters.execute({ action: 'update', id: 'm1', entry: { title: '贷款清偿（收口）', start: '2026-10-26', end: '2027-02-28', status: 'done', stages: [{ date: '2026-11-13', label: '还银行 A 100,000', done: true }] } });
+equal(updMatter.action, 'update');
+const mListView3 = await matters.execute({ action: 'list' });
+equal(mListView3.matters[0].status, 'done');
+equal(mListView3.matters[0].pendingStages, 0);
+// search：matters 分类命中（“银行 A”命中阶段节点“还银行 A 100,000”）
+const searchMatter = await byName.get('personal_search').execute({ query: '银行 A', categories: ['matters'] });
+equal(searchMatter.results.length, 1);
+equal(searchMatter.results[0].id, 'm1');
+// context：openMatters 摘要
+const matterContext = await byName.get('personal_context').execute();
+equal(matterContext.matterCount, 1);
+equal(matterContext.openMatters.length, 0, 'done matter not in openMatters');
+const addMatter2 = await matters.execute({ action: 'add', entry: { title: 'X 公司 offer', subjects: ['X 公司'], start: '2026-10-25', stages: [{ label: 'offer 谈判' }] } });
+equal(addMatter2.id, 'm2');
+const matterContext2 = await byName.get('personal_context').execute();
+equal(matterContext2.openMatters.length, 1);
+equal(matterContext2.openMatters[0].nextStage.label, 'offer 谈判');
+// 视图排序：open 在 done 前
+const mListView4 = await matters.execute({ action: 'list' });
+equal(mListView4.matters[0].id, 'm2', 'open matters first');
+// delete
+const delMatter = await matters.execute({ action: 'delete', id: 'm2' });
+equal(delMatter.action, 'delete');
+await rejects(() => matters.execute({ action: 'delete', id: 'm2' }), /不存在/);
+// 客户端回归：matters 页签锚点
+if (!clientSrc.includes('"tab.matters"')) throw new Error('matters tab locale missing');
+if (!clientSrc.includes('function MattersTab')) throw new Error('MattersTab missing');
+if (!clientSrc.includes('matter-save')) throw new Error('matter-save action missing');
+
 rmSync(dir, { recursive: true, force: true });
 console.log('ALL HOST TESTS PASSED (incl. audit regressions)');

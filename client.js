@@ -54,6 +54,7 @@ zh: {
 	"tab.career": "工作经历",
 	"tab.relations": "人际关系",
 	"tab.reflections": "人生感悟",
+	"tab.matters": "人生事项",
 	"tab.assets": "资产",
 	"action.save": "保存",
 	"action.cancel": "取消",
@@ -64,11 +65,13 @@ zh: {
 	"action.addCareer": "添加工作经历",
 	"action.addRelation": "添加联系人",
 	"action.addReflection": "记一条感悟",
+	"action.addMatter": "添加人生事项",
 	"action.addAccount": "添加账户",
 	"action.addHolding": "添加持仓",
 	"empty.career": "还没有工作经历。",
 	"empty.relations": "还没有记录周围的人。",
 	"empty.reflections": "还没有人生感悟。",
+	"empty.matters": "还没有人生事项。",
 	"empty.assets": "还没有资产记录。",
 	"empty.holdings": "该账户暂无持仓记录。",
 	"error.load": "加载失败：",
@@ -83,6 +86,10 @@ zh: {
 	"badge.current": "在职",
 	"f.relation": "与我的关系", "f.group": "分组", "f.contact": "联系方式", "f.tags": "标签（逗号分隔）",
 	"f.date": "日期", "f.reflectionTitle": "标题",
+	"f.matterTitle": "事项", "f.subjects": "涉及主体（逗号分隔）", "f.start": "开始", "f.end": "结束（空=未结束）",
+	"f.status": "状态", "status.open": "进行中", "status.done": "已完成", "status.dropped": "已放弃",
+	"f.stages": "阶段节点（每行：日期 | 内容）", "stage.mark": "打勾", "stage.unmark": "取消",
+	"card.matters.count": "件进行中",
 	"f.kind": "类型", "kind.bank": "银行卡", "kind.pay": "支付软件", "kind.stock": "股票账户",
 	"f.mask": "尾号/标识", "f.balance": "余额", "f.currency": "币种",
 	"f.account": "归属账户", "f.code": "代码", "f.market": "市场", "f.shares": "股数", "f.costPrice": "成本价", "f.price": "现价",
@@ -119,14 +126,17 @@ en: {
 	"tab.career": "Career",
 	"tab.relations": "Relationships",
 	"tab.reflections": "Reflections",
+	"tab.matters": "Matters",
 	"tab.assets": "Assets",
 	"action.save": "Save", "action.cancel": "Cancel", "action.edit": "Edit", "action.delete": "Delete",
 	"action.add": "Add", "action.refresh": "Refresh",
 	"action.addCareer": "Add position", "action.addRelation": "Add person", "action.addReflection": "Add reflection",
+	"action.addMatter": "Add matter",
 	"action.addAccount": "Add account", "action.addHolding": "Add holding",
 	"empty.career": "No career entries yet.",
 	"empty.relations": "No people recorded yet.",
 	"empty.reflections": "No reflections yet.",
+	"empty.matters": "No matters yet.",
 	"empty.assets": "No assets recorded yet.",
 	"empty.holdings": "No holdings under this account.",
 	"error.load": "Failed to load: ",
@@ -141,6 +151,10 @@ en: {
 	"badge.current": "Current",
 	"f.relation": "Relation to me", "f.group": "Group", "f.contact": "Contact", "f.tags": "Tags (comma separated)",
 	"f.date": "Date", "f.reflectionTitle": "Title",
+	"f.matterTitle": "Matter", "f.subjects": "Subjects (comma separated)", "f.start": "Start", "f.end": "End (blank = open)",
+	"f.status": "Status", "status.open": "Open", "status.done": "Done", "status.dropped": "Dropped",
+	"f.stages": "Stages (one per line: date | label)", "stage.mark": "Mark", "stage.unmark": "Unmark",
+	"card.matters.count": "open",
 	"f.kind": "Type", "kind.bank": "Bank card", "kind.pay": "Payments", "kind.stock": "Stock account",
 	"f.mask": "Mask", "f.balance": "Balance", "f.currency": "Currency",
 	"f.account": "Account", "f.code": "Code", "f.market": "Market", "f.shares": "Shares", "f.costPrice": "Cost", "f.price": "Price",
@@ -925,6 +939,97 @@ function ReflectionsTab(props) {
 }
 
 // ---------------------------------------------------------------------------
+// 页签：人生事项
+// ---------------------------------------------------------------------------
+
+function matterFormOf(entry) {
+	const stages = entry && Array.isArray(entry.stages) ? entry.stages : [];
+	return {
+		title: (entry && entry.title) || "",
+		content: (entry && entry.content) || "",
+		subjects: entry && Array.isArray(entry.subjects) ? entry.subjects.join("，") : "",
+		start: (entry && entry.start) || "",
+		end: (entry && entry.end) || "",
+		status: (entry && entry.status) || "open",
+		stages: stages.map((s) => (s.date || "") + "|" + (s.label || "") + (s.done ? "|✓" : "")).join("\n"),
+		notes: (entry && entry.notes) || "",
+		tags: entry && Array.isArray(entry.tags) ? entry.tags.join("，") : "",
+	};
+}
+
+function parseStagesText(textValue) {
+	return String(textValue || "").split("\n").map((raw) => raw.trim()).filter(Boolean).map((row) => {
+		const cells = row.split("|").map((x) => x.trim());
+		const done = cells.length >= 3 && cells[2] === "✓";
+		const date = cells[0] && /^\d{4}-\d{2}-\d{2}$/.test(cells[0]) ? cells[0] : "";
+		const labelIndex = date === "" ? 0 : 1;
+		const label = cells.slice(labelIndex).filter((x) => x !== "" && x !== "✓").join(" | ");
+		return { date, label, done };
+	}).filter((s) => s.label !== "");
+}
+
+function MattersTab(props) {
+	const { view, post, busy } = props;
+	const [editing, setEditing] = useState(null);
+	const matters = view.matters || [];
+
+	if (editing !== null) {
+		const f = editing.form;
+		const setF = (key) => (v) => setEditing(Object.assign({}, editing, { form: Object.assign({}, f, { [key]: v }) }));
+		const save = () => post("matter-save", {
+			id: editing.id || "",
+			entry: {
+				title: f.title,
+				content: f.content,
+				subjects: f.subjects.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+				start: f.start,
+				end: f.end,
+				status: f.status,
+				stages: parseStagesText(f.stages),
+				notes: f.notes,
+				tags: f.tags.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+			},
+		}).then(() => setEditing(null));
+		return h("div", { className: "dmi-form" },
+			h("div", { className: "dmi-fieldrow" },
+				Field({ label: t("f.matterTitle") }, Input({ value: f.title, onChange: setF("title") })),
+				Field({ label: t("f.start") }, Input({ type: "date", value: f.start, onChange: setF("start") })),
+				Field({ label: t("f.end") }, Input({ type: "date", value: f.end, onChange: setF("end") })),
+				Field({ label: t("f.status") }, Select({ value: f.status, onChange: setF("status") }, ["open", "done", "dropped"].map((k) => h("option", { key: k, value: k }, t("status." + k))))),
+				Field({ label: t("f.subjects") }, Input({ value: f.subjects, onChange: setF("subjects") })),
+				Field({ label: t("f.tags") }, Input({ value: f.tags, onChange: setF("tags") })),
+				Field({ label: t("f.content"), wide: true }, TextArea({ value: f.content, onChange: setF("content") })),
+				Field({ label: t("f.stages"), wide: true }, TextArea({ rows: 6, value: f.stages, onChange: setF("stages") })),
+				Field({ label: t("f.notes"), wide: true }, Input({ value: f.notes, onChange: setF("notes") }))),
+			h("div", { className: "dmi-actions" },
+				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
+				h(Btn, { onClick: () => setEditing(null) }, t("action.cancel"))));
+	}
+
+	return h("div", { className: "dmi-root" },
+		matters.length === 0 ? h("div", { className: "dmi-empty" }, t("empty.matters")) :
+		h("div", null, matters.map((entry) => h("div", { key: entry.id, className: "dmi-card", style: { marginBottom: "10px" } },
+			h("div", { className: "dmi-card-head" },
+				h("span", { className: "dmi-card-title" }, entry.title),
+				h(Chip, { tone: entry.status === "open" ? "warn" : entry.status === "done" ? "ok" : "" }, t("status." + entry.status)),
+				(entry.subjects || []).length > 0 ? h("span", { className: "dmi-kv" }, entry.subjects.map((s) => h(Chip, { key: s }, s))) : null),
+			h("div", { className: "dmi-muted" },
+				(entry.start || "—") + " → " + (entry.status === "open" ? "…" : (entry.end || t("status." + entry.status)))),
+			entry.content ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, entry.content) : null,
+			(entry.stages || []).length > 0 ? h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+				entry.stages.map((stage, i) => h("div", { key: i, style: { display: "flex", alignItems: "center", gap: "8px" } },
+					h("input", { type: "checkbox", checked: !!stage.done, onChange: () => post("matter-stage", { id: entry.id, stage: stage.label, done: !stage.done }) }),
+					h("span", { style: { textDecoration: stage.done ? "line-through" : "none", opacity: stage.done ? .55 : 1 } },
+						(stage.date ? stage.date + " · " : "") + stage.label)))) : null,
+			entry.notes ? h("div", { className: "dmi-muted" }, entry.notes) : null,
+			h("div", { className: "dmi-actions" },
+				h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: matterFormOf(entry) }) }, t("action.edit")),
+				h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("matter-delete", { id: entry.id }); } }, t("action.delete")))))),
+		h("div", { className: "dmi-actions" },
+			h(Btn, { onClick: () => setEditing({ id: null, form: matterFormOf(null) }) }, t("action.addMatter"))));
+}
+
+// ---------------------------------------------------------------------------
 // 页签：资产
 // ---------------------------------------------------------------------------
 
@@ -1084,7 +1189,7 @@ function AssetsTab(props) {
 // 根组件们：设置页区块 / 中央主面板 / 侧栏图标 / 资产速览浮窗
 // ---------------------------------------------------------------------------
 
-const TAB_KEYS = ["identity", "career", "relations", "reflections", "assets"];
+const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "assets"];
 
 /** 按 tab 键渲染对应的内容组件。 */
 function TabBody(tab, tabProps) {
@@ -1092,6 +1197,7 @@ function TabBody(tab, tabProps) {
 	if (tab === "career") return h(CareerTab, tabProps);
 	if (tab === "relations") return h(RelationsTab, tabProps);
 	if (tab === "reflections") return h(ReflectionsTab, tabProps);
+	if (tab === "matters") return h(MattersTab, tabProps);
 	return h(AssetsTab, tabProps);
 }
 

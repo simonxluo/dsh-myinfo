@@ -5,6 +5,7 @@
  * POST {action, ...} 与 agent 工具共用 store 校验：
  *   identity-patch / career-save / career-delete / relation-save /
  *   relation-delete / reflection-save / reflection-delete /
+ *   matter-save / matter-delete / matter-stage /
  *   account-save / account-delete / holding-save / holding-delete
  *
  * 访问控制沿用 dsh-ssh-manager 的面板语义：仅本机回环、Host 必须是
@@ -14,6 +15,7 @@
 import {
 	StoreError, accountEntry, careerEntry, holdingEntry, identityPatch,
 	loadProfile, mutate, profileView, reflectionEntry, relationEntry, validId,
+	matterEntry,
 } from './store.js';
 import { nextIdIn } from './ids.js';
 
@@ -158,6 +160,27 @@ function applyAction(body) {
 			return done(upsert((p) => p.reflections, 'reflection', reflectionEntry(body?.entry), id, '人生感悟').result);
 		case 'reflection-delete':
 			return done(remove((p) => p.reflections, id, '人生感悟').result);
+		case 'matter-save':
+			return done(upsert((p) => p.matters, 'matter', matterEntry(body?.entry), id, '人生事项').result);
+		case 'matter-delete':
+			return done(remove((p) => p.matters, id, '人生事项').result);
+		case 'matter-stage': {
+			const stageLabel = String(body?.stage ?? '').trim();
+			if (stageLabel === '') throw new StoreError('matter-stage 需要提供 stage（节点 label 子串）');
+			const stageDone = body?.done !== false;
+			return done(mutate((profile) => {
+				if (!validId(id)) throw new StoreError('人生事项 id 非法');
+				const entry = profile.matters.find((x) => x.id === id);
+				if (entry === undefined) throw new StoreError(`人生事项 id=${id} 不存在`);
+				const stages = Array.isArray(entry.stages) ? entry.stages : [];
+				const index = stages.findIndex((s) => String(s.label ?? '').includes(stageLabel));
+				if (index < 0) throw new StoreError(`阶段节点没找到（子串"${stageLabel}"）`);
+				stages[index] = { ...stages[index], done: stageDone };
+				entry.stages = stages;
+				entry.updatedAt = new Date().toISOString();
+				return { id, stage: stages[index].label, done: stageDone };
+			}).result);
+		}
 		case 'account-save':
 			return done(upsert((p) => p.assets.accounts, 'account', accountEntry(body?.entry), id, '资产账户').result);
 		case 'account-delete':
