@@ -103,6 +103,7 @@ zh: {
 	"f.kind": "类型", "kind.bank": "银行卡", "kind.pay": "支付软件", "kind.stock": "股票账户",
 	"f.mask": "尾号/标识", "f.balance": "余额", "f.currency": "币种",
 	"f.account": "归属账户", "f.code": "代码", "f.market": "市场", "f.shares": "股数", "f.costPrice": "成本价", "f.price": "现价",
+	"f.openDate": "建仓日", "f.bench": "我 vs 沪深300 vs 行业",
 	"panel.title": "个人档案",
 	"theme.auto": "外观：跟随应用", "theme.light": "外观：浅色", "theme.dark": "外观：深色", "theme.next": " · 点击切换到",
 	"dock.title": "个人档案",
@@ -178,6 +179,7 @@ en: {
 	"f.kind": "Type", "kind.bank": "Bank card", "kind.pay": "Payments", "kind.stock": "Stock account",
 	"f.mask": "Mask", "f.balance": "Balance", "f.currency": "Currency",
 	"f.account": "Account", "f.code": "Code", "f.market": "Market", "f.shares": "Shares", "f.costPrice": "Cost", "f.price": "Price",
+	"f.openDate": "Open date", "f.bench": "Me vs CSI300 vs industry",
 	"panel.title": "Profile",
 	"theme.auto": "Appearance: follow app", "theme.light": "Appearance: light", "theme.dark": "Appearance: dark", "theme.next": " · click to switch to ",
 	"dock.title": "Profile",
@@ -1087,6 +1089,7 @@ function holdingFormOf(entry, account) {
 		shares: entry && entry.shares !== undefined && entry.shares !== null ? String(entry.shares) : "",
 		costPrice: entry && entry.costPrice !== undefined && entry.costPrice !== null ? String(entry.costPrice) : "",
 		price: entry && entry.price !== undefined && entry.price !== null ? String(entry.price) : "",
+		openDate: (entry && entry.openDate) || "",
 		notes: (entry && entry.notes) || "",
 	};
 }
@@ -1095,6 +1098,16 @@ function AssetsTab(props) {
 	const { view, post, busy } = props;
 	const [acctForm, setAcctForm] = useState(null);   // null | {id, form}
 	const [holdForm, setHoldForm] = useState(null);   // null | {id, form}
+	// 盈利对比（/_dsh/dsh-myinfo/bench）：进入资产页拉一次，缓存 10 分钟（服务端）。
+	const [bench, setBench] = useState(null);
+	useEffect(() => {
+		let alive = true;
+		fetch("_dsh/dsh-myinfo/bench", { credentials: "same-origin" })
+			.then((r) => r.json())
+			.then((j) => { if (alive && j && j.ok) setBench(j.value); })
+			.catch(() => {});
+		return () => { alive = false; };
+	}, []);
 	const assets = view.assets || { accounts: [], holdings: [], totals: { totals: {} } };
 	const accounts = assets.accounts || [];
 	const holdings = assets.holdings || [];
@@ -1137,6 +1150,7 @@ function AssetsTab(props) {
 				shares: f.shares === "" ? null : Number(f.shares),
 				costPrice: f.costPrice === "" ? null : Number(f.costPrice),
 				price: f.price === "" ? null : Number(f.price),
+				openDate: f.openDate,
 				notes: f.notes,
 			},
 		}).then(() => setHoldForm(null));
@@ -1152,6 +1166,7 @@ function AssetsTab(props) {
 				Field({ label: t("f.shares") }, Input({ type: "number", value: f.shares, onChange: setF("shares") })),
 				Field({ label: t("f.costPrice") }, Input({ type: "number", value: f.costPrice, onChange: setF("costPrice") })),
 				Field({ label: t("f.price") }, Input({ type: "number", value: f.price, onChange: setF("price") })),
+				Field({ label: t("f.openDate") }, Input({ value: f.openDate, placeholder: "2026-11-11", onChange: setF("openDate") })),
 				Field({ label: t("f.notes"), wide: true }, Input({ value: f.notes, onChange: setF("notes") }))),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
@@ -1195,7 +1210,7 @@ function AssetsTab(props) {
 				meta && meta.quotesAt ? h("span", { className: "dmi-muted", style: { marginLeft: "10px", fontSize: 11 } },
 					(meta.live ? t("q.live") : t("q.stale")) + " · " + String(meta.quotesAt).replace("T", " ").slice(11, 19)) : null),
 			h("table", { className: "dmi-table" },
-				h("thead", null, h("tr", null, ["f.account", "f.code", "f.name", "f.shares", "f.costPrice", "f.price", ""].map((k) => h("th", { key: k }, k === "" ? "" : t(k))))),
+				h("thead", null, h("tr", null, ["f.account", "f.code", "f.name", "f.shares", "f.costPrice", "f.price", "f.bench", ""].map((k) => h("th", { key: k }, k === "" ? "" : t(k))))),
 				h("tbody", null, holdings.map((entry) => h("tr", { key: entry.id },
 					h("td", null, accountLabel(entry.account)),
 							h("td", null, entry.code),
@@ -1208,6 +1223,16 @@ function AssetsTab(props) {
 								return h("span", { style: { color: pctColor(q.changePct), fontWeight: 600, fontVariantNumeric: "tabular-nums" } },
 									q.price,
 									h("span", { style: { fontSize: 11, marginLeft: 5, fontWeight: 500 } }, fmtPct(q.changePct)));
+							})()),
+							h("td", { style: { whiteSpace: "nowrap", fontSize: 11 } }, (() => {
+								const b = bench && Array.isArray(bench.rows) ? bench.rows.find((r) => r.code === entry.code) : null;
+								if (b === null) return "…";
+								if (b.skipped !== undefined) return "—";
+								const s = (x) => (x === null || x === undefined ? "—" : (x >= 0 ? "+" : "") + x + "%");
+								const mine = b.mine === null || b.mine === undefined ? b.stock : b.mine;
+								return h("span", { style: { fontVariantNumeric: "tabular-nums" } },
+									h("span", { style: { color: pctColor(mine), fontWeight: 600 } }, "我" + s(mine)),
+									h("span", { className: "dmi-muted" }, " ｜300 " + s(b.index) + " ｜行业 " + s(b.peerMedian)));
 							})()),
 							h("td", { style: { whiteSpace: "nowrap" } },
 								h(Btn, { size: "sm", onClick: () => setHoldForm({ id: entry.id, form: holdingFormOf(entry) }) }, t("action.edit")),

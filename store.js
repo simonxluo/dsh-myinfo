@@ -108,6 +108,7 @@ function normalizeProfile(doc) {
 	if (Array.isArray(assets.holdings)) {
 		profile.assets.holdings = assets.holdings.filter(isEntry).map((x) => ({
 			...x, shares: num(x.shares), costPrice: num(x.costPrice), price: num(x.price),
+			openDate: /^\d{4}-\d{2}-\d{2}$/.test(String(x.openDate ?? '')) ? x.openDate : null,
 		}));
 	}
 	if (doc.meta !== null && typeof doc.meta === 'object') {
@@ -388,9 +389,13 @@ export function accountEntry(input) {
 	};
 }
 
-/** 持仓条目：归属账户（账户 id 或名称）+ 证券代码 + 股数；成本/现价可选。 */
+/** 持仓条目：归属账户（账户 id 或名称）+ 证券代码 + 股数；成本/现价/建仓日可选。 */
 export function holdingEntry(input) {
 	if (input === null || typeof input !== 'object') throw new StoreError('holding 需是对象');
+	const openDate = line(input.openDate, { max: 10, label: 'openDate' });
+	if (openDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(openDate)) {
+		throw new StoreError('openDate 需是 YYYY-MM-DD（建仓日，供盈利对比用）');
+	}
 	return {
 		account: line(input.account, { max: 120, required: true, label: 'account' }),
 		code: line(input.code, { max: 24, required: true, label: 'code' }),
@@ -399,6 +404,7 @@ export function holdingEntry(input) {
 		shares: shares(input.shares, { label: 'shares' }),
 		costPrice: money(input.costPrice, { label: 'costPrice' }),
 		price: money(input.price, { label: 'price' }),
+		openDate: openDate === '' ? null : openDate,
 		notes: line(input.notes, { max: 300, label: 'notes' }),
 	};
 }

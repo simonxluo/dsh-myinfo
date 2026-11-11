@@ -14,6 +14,7 @@ import {
 	matterEntry,
 } from './store.js';
 import { nextIdIn } from './ids.js';
+import { buildBench } from './bench.js';
 
 const OBJ_SCHEMA = { type: 'object', additionalProperties: true };
 
@@ -633,6 +634,30 @@ async function refreshPrices() {
 	};
 }
 
+/** bench 渲染：每只持仓一行"我 vs 沪深300 vs 同行业中位"，跑赢跑输一眼可见。 */
+function renderBench(output) {
+	const sign = (x) => (x === null || x === undefined ? '—' : `${x >= 0 ? '+' : ''}${x}%`);
+	const lines = [`### 盈利对比（区间 = 建仓日 → 最新收盘，基准 ${output.index}）`];
+	if (!Array.isArray(output.rows) || output.rows.length === 0) {
+		lines.push('没有持仓可对比。');
+		return lines.join('\n');
+	}
+	for (const row of output.rows) {
+		const title = `${row.name || row.code}（${row.code}）`;
+		if (row.skipped !== undefined) {
+			lines.push(`- ${title}：${row.skipped}`);
+			continue;
+		}
+		lines.push(`- **${title}** ${row.openDate} 起：我 **${sign(row.mine ?? row.stock)}** ｜ 沪深300 ${sign(row.index)} ｜ ${row.industry}同行业中位 ${sign(row.peerMedian)}（区间 ${sign(row.peerWorst)} ~ ${sign(row.peerBest)}）`);
+		if (row.verdict !== null) lines.push(`  → ${row.verdict}`);
+		if (Array.isArray(row.peers) && row.peers.length > 0) {
+			lines.push(`  对照：${row.peers.map((p) => `${p.code} ${sign(p.ret)}`).join('，')}`);
+		}
+	}
+	lines.push(`\n（对比基准与同行业票可在数据目录 bench.json 里改；建仓日用 save-holding 的 openDate 维护。数据：腾讯日K，前复权。）`);
+	return lines.join('\n');
+}
+
 function renderRefresh(output) {
 	const lines = ['### 行情刷新'];
 	if (output.updates.length > 0) {
@@ -809,6 +834,7 @@ const HOLDING_SCHEMA = {
 		market: { type: 'string', description: '市场：SH/SZ/BJ/HK/US 或 沪/深/北/港/美；留空按代码推断' },
 		costPrice: { type: 'number', description: '成本价' },
 		price: { type: 'number', description: '最新价（可交给 refresh-prices 维护）' },
+		openDate: { type: 'string', description: '建仓日 YYYY-MM-DD；bench 盈利对比的区间起点，建议录入' },
 		notes: { type: 'string', description: '备注' },
 	},
 	required: ['account', 'code', 'shares'],
@@ -1037,14 +1063,15 @@ export function buildTools() {
 			description:
 				'管理个人资产台账（账户余额 + 股票持仓，按币种自动合计，欠款记负余额账户）。' +
 				'get 查看全部；refresh-prices 一键拉取腾讯免费行情批量刷新全部持仓现价（只发送证券代码，不发送账户信息）；' +
+				'bench 盈利对比：每只持仓自建仓日（openDate）与沪深300、同行业对照股比较区间收益，回答"我跑赢市场/行业了吗"；' +
 				'save-account / save-holding 新增或按 id 更新，delete-account / delete-holding 按 id 删除。' +
-				'用户报余额、说持仓变动时调用；看盘后想更新市值就跑 refresh-prices。',
+				'用户报余额、说持仓变动时调用；看盘后想更新市值就跑 refresh-prices；想知道自己相对大盘和行业赚没赚就跑 bench。',
 			parameters: {
 				type: 'object',
 				properties: {
 					action: {
 						type: 'string',
-						enum: ['get', 'refresh-prices', 'save-account', 'delete-account', 'save-holding', 'delete-holding'],
+						enum: ['get', 'refresh-prices', 'bench', 'save-account', 'delete-account', 'save-holding', 'delete-holding'],
 						description: '操作类型',
 					},
 					id: { type: 'string', description: 'save-*/delete-* 时目标条目 id（save 留空表示新增）' },
@@ -1054,12 +1081,13 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(v && v.action === 'refresh-prices' ? renderRefresh(v) : renderAssets(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(v && v.action === 'refresh-prices' ? renderRefresh(v) : (v && v.action === 'bench' ? renderBench(v) : renderAssets(v && v.profile !== undefined ? v.profile : v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
 				if (action === 'get') return profileView(loadProfile());
 				if (action === 'refresh-prices') return refreshPrices();
+				if (action === 'bench') return buildBench(loadProfile().assets.holdings);
 				if (action === 'save-account') {
 					const value = accountEntry(args.account);
 					const { result } = upsertInto(accountList, 'account', value, str(args, 'id'), '资产账户');
@@ -1078,7 +1106,7 @@ export function buildTools() {
 					const { result } = removeFrom(holdingList, str(args, 'id'), '持仓');
 					return { ...result, profile: profileView(loadProfile()) };
 				}
-				throw new StoreError('action 需是 get / refresh-prices / save-account / delete-account / save-holding / delete-holding');
+				throw new StoreError('action 需是 get / refresh-prices / bench / save-account / delete-account / save-holding / delete-holding');
 			},
 		},
 		{

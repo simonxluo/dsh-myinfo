@@ -48,7 +48,7 @@
     }
   },
   "scripts": {
-    "test": "node test/host.test.mjs && node test/refresh.test.mjs"
+    "test": "node test/host.test.mjs && node test/refresh.test.mjs && node test/bench.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4"

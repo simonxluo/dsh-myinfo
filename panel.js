@@ -18,13 +18,18 @@ import {
 	matterEntry, attachmentEntry, dataFile,
 } from './store.js';
 import { nextIdIn } from './ids.js';
+import { buildBench } from './bench.js';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 export const PANEL_ROUTE = '/_dsh/dsh-myinfo/panel';
 export const QUOTES_ROUTE = '/_dsh/dsh-myinfo/quotes';
+export const BENCH_ROUTE = '/_dsh/dsh-myinfo/bench';
 export const ATTACH_ROUTE = '/_dsh/dsh-myinfo/attachment';
+
+/** bench 结果缓存（日K数据一天一变，600 秒足够；面板打开时拉一次）。 */
+let benchCache = { at: 0, inflight: null, value: null };
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -355,6 +360,39 @@ export function installPanelWeb(ctx, poller) {
 			}),
 		}));
 		if (poller !== null && poller !== undefined) {
+			webCtx.effect(() => webCtx.webServer.register({
+				kind: 'exact',
+				path: BENCH_ROUTE,
+				handler: async (request, response) => {
+					const remote = String(request.socket?.remoteAddress ?? '');
+					if (remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
+						sendPanelJson(response, 403, { ok: false, error: { code: 'forbidden', message: 'dsh-myinfo bench is localhost-only' } });
+						return;
+					}
+					if (request.method !== 'GET') {
+						response.writeHead(405, { allow: 'GET' });
+						response.end();
+						return;
+					}
+					// URL 带 ?fresh=1 时绕过缓存（刚改完 openDate 想立刻看对比）。
+					const url = new URL(request.url ?? BENCH_ROUTE, 'http://localhost');
+					const fresh = url.searchParams.get('fresh') === '1';
+					if (!fresh && benchCache.value !== null && Date.now() - benchCache.at < 600_000) {
+						sendPanelJson(response, 200, { ok: true, value: benchCache.value });
+						return;
+					}
+					try {
+						if (benchCache.inflight === null) {
+							benchCache.inflight = buildBench(loadProfile().assets.holdings)
+								.finally(() => { benchCache.at = Date.now(); benchCache.inflight = null; })
+								.then((value) => { benchCache.value = value; return value; });
+						}
+						sendPanelJson(response, 200, { ok: true, value: await benchCache.inflight });
+					} catch (error) {
+						sendPanelJson(response, 500, { ok: false, error: { code: 'error', message: firstLine(error?.message ?? String(error)) } });
+					}
+				},
+			}));
 			webCtx.effect(() => webCtx.webServer.register({
 				kind: 'exact',
 				path: QUOTES_ROUTE,
