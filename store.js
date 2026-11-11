@@ -73,6 +73,7 @@ export function emptyProfile() {
 		relations: [],
 		reflections: [],
 		matters: [],
+		attachments: [],
 		assets: { accounts: [], holdings: [] },
 		meta: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), idSeq: {} },
 	};
@@ -97,7 +98,7 @@ function normalizeProfile(doc) {
 		}
 		return null;
 	};
-	for (const key of ['career', 'relations', 'reflections', 'matters']) {
+	for (const key of ['career', 'relations', 'reflections', 'matters', 'attachments']) {
 		if (Array.isArray(doc[key])) profile[key] = doc[key].filter(isEntry);
 	}
 	const assets = (doc.assets !== null && typeof doc.assets === 'object') ? doc.assets : {};
@@ -350,6 +351,26 @@ export function matterEntry(input) {
 
 export const ACCOUNT_KINDS = ['bank', 'pay', 'stock'];
 
+/** 附件（图片）条目：文件本体存 dataFile 同目录 attachments/ 下，档案里只记元数据。 */
+export function attachmentEntry(input) {
+	if (input === null || typeof input !== 'object') throw new StoreError('attachment 需是对象');
+	const MIME_RE = /^image\/(png|jpe?g|webp|gif|heic|heif)$/i;
+	const mime = line(input.mime, { max: 100, required: true, label: 'mime' });
+	if (!MIME_RE.test(mime)) throw new StoreError(`mime "${mime}" 不在允许的图片类型内`);
+	const size = Number(input.size);
+	if (!Number.isFinite(size) || size <= 0 || size > 8 * 1024 * 1024) throw new StoreError('size 需在 (0, 8MiB]');
+	const file = line(input.file, { max: 120, required: true, label: 'file' });
+	if (!/^[\w.-]+$/.test(file)) throw new StoreError(`file "${file}" 需是纯文件名`);
+	return {
+		name: line(input.name, { max: 200, required: true, label: 'name' }),
+		mime: mime.toLowerCase() === 'image/jpg' ? 'image/jpeg' : mime.toLowerCase(),
+		size,
+		file,
+		sha256: /^[0-9a-f]{64}$/i.test(String(input.sha256 ?? '')) ? String(input.sha256).toLowerCase() : '',
+		note: line(input.note, { max: 500, label: 'note' }),
+	};
+}
+
 /** 资产账户条目：银行卡(bank)/支付软件(pay)/股票账户(stock)的余额。 */
 export function accountEntry(input) {
 	if (input === null || typeof input !== 'object') throw new StoreError('account 需是对象');
@@ -464,6 +485,8 @@ export function profileView(profile) {
 		relations: [...profile.relations],
 		reflections,
 		matters: matters.map(matterViewEntry),
+		attachments: [...(profile.attachments ?? [])].sort((a, b) =>
+			String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))),
 		assets: {
 			...profile.assets,
 			totals: assetsView(profile.assets),

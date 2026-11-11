@@ -56,6 +56,16 @@ zh: {
 	"tab.reflections": "人生感悟",
 	"tab.matters": "人生事项",
 	"tab.assets": "资产",
+	"tab.gallery": "资料图片",
+	"gallery.hint": "证件、合同、截图等资料图，存本机不外传",
+	"gallery.upload": "上传图片",
+	"gallery.empty": "还没有资料图片",
+	"gallery.emptyHint": "点「上传图片」把证件照、合同截图等放进来，最多 8MB/张",
+	"gallery.uploading": "上传中…",
+	"gallery.uploadFail": "上传失败：",
+	"gallery.count": "张",
+	"gallery.del": "删除",
+	"gallery.confirmDel": "删除这张图片？",
 	"action.save": "保存",
 	"action.cancel": "取消",
 	"action.edit": "编辑",
@@ -128,6 +138,16 @@ en: {
 	"tab.reflections": "Reflections",
 	"tab.matters": "Matters",
 	"tab.assets": "Assets",
+	"tab.gallery": "Gallery",
+	"gallery.hint": "ID docs, contracts, screenshots — stored locally only",
+	"gallery.upload": "Upload",
+	"gallery.empty": "No images yet",
+	"gallery.emptyHint": "Upload ID photos or contract scans, up to 8MB each",
+	"gallery.uploading": "Uploading…",
+	"gallery.uploadFail": "Upload failed: ",
+	"gallery.count": "images",
+	"gallery.del": "Delete",
+	"gallery.confirmDel": "Delete this image?",
 	"action.save": "Save", "action.cancel": "Cancel", "action.edit": "Edit", "action.delete": "Delete",
 	"action.add": "Add", "action.refresh": "Refresh",
 	"action.addCareer": "Add position", "action.addRelation": "Add person", "action.addReflection": "Add reflection",
@@ -216,6 +236,7 @@ async function api(action, payload) {
 // ---------------------------------------------------------------------------
 
 const QUOTES_ROUTE = "_dsh/dsh-myinfo/quotes";
+const ATTACH_ROUTE = "_dsh/dsh-myinfo/attachment";
 
 const quoteHub = { state: { quotes: null, meta: null }, subs: new Set(), timer: 0, inFlight: false };
 
@@ -417,8 +438,8 @@ const STYLE_CSS = ""
 + ".dmi-ov-row-val{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}"
 + ".dmi-ov-foot{display:flex;gap:8px;padding:10px 14px 14px;border-top:none}"
 // —— 卡片式仪表盘（主面板：卡片外层摘要，点入域详情）——
-+ ".dmi-page>*{max-width:960px;margin-left:auto;margin-right:auto}"
-+ ".dmi-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,264px),1fr));gap:16px;margin:6px 0 12px;max-width:920px}"
++ ".dmi-page>*{max-width:min(1400px,100%);margin-left:auto;margin-right:auto}"
++ ".dmi-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,292px),1fr));gap:16px;margin:6px 0 12px;max-width:none}"
 + ".dmi-cardnav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 42px 15px 16px;border:1px solid var(--dmi-sep);border-radius:18px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm);cursor:pointer;text-align:left;font-family:inherit;color:var(--dmi-text);transition:transform .2s cubic-bezier(.25,.1,.25,1),box-shadow .2s;-webkit-tap-highlight-color:transparent}"
 + ".dmi-cardnav:hover{transform:translateY(-3px);box-shadow:var(--dmi-shadow)}"
 + ".dmi-cardnav:active{transform:scale(.98)}"
@@ -429,6 +450,7 @@ const STYLE_CSS = ""
 + ".dmi-ico-relations{background:linear-gradient(160deg,#FF375F,#D70015)}"
 + ".dmi-ico-reflections{background:linear-gradient(160deg,#BF5AF2,#8944AB)}"
 + ".dmi-ico-assets{background:linear-gradient(160deg,#30D158,#0E9F13)}"
++ ".dmi-ico-gallery{background:linear-gradient(160deg,#64D2FF,#0A84FF)}"
 + ".dmi-cardnav-body{min-width:0;width:100%;display:flex;flex-direction:column;gap:3px}"
 + ".dmi-cardnav-title{font-size:12.5px;font-weight:600;color:var(--dmi-text-2);letter-spacing:-.05px}"
 + ".dmi-cardnav-stat{font-size:17px;font-weight:750;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
@@ -443,7 +465,19 @@ const STYLE_CSS = ""
 + ".dmi-detail-body{animation:dmi-detail-in .3s cubic-bezier(.25,.1,.25,1)}"
 + "@keyframes dmi-detail-in{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}";
 // —— 右栏停靠：与主面板同款的域卡片网格（窄列单列堆叠）——
-+ ".dmi-cards--dock{margin:0;max-width:none}";
++ ".dmi-cards--dock{margin:0;max-width:none}"
+// —— 资料图片（attachments）：缩略图网格 + 灯箱大图 ——
++ ".dmi-att-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:12px}"
++ ".dmi-att-cell{position:relative;border:1px solid var(--dmi-sep);border-radius:14px;overflow:hidden;background:var(--dmi-fill);aspect-ratio:4/3;cursor:zoom-in;padding:0;-webkit-tap-highlight-color:transparent}"
++ ".dmi-att-cell:hover{border-color:color-mix(in srgb,var(--dmi-accent) 45%,var(--dmi-sep))}"
++ ".dmi-att-cell img{width:100%;height:100%;object-fit:cover;display:block}"
++ ".dmi-att-name{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.62));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none}"
++ ".dmi-att-del{position:absolute;top:6px;right:6px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}"
++ ".dmi-att-del:hover{background:rgba(255,59,48,.85)}"
++ ".dmi-att-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 12px;color:var(--dmi-text-3);font-size:13px;border:1px dashed var(--dmi-sep);border-radius:16px}"
++ ".dmi-lightbox{position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:32px}"
++ ".dmi-lightbox img{max-width:92vw;max-height:88vh;border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.5)}"
++ ".dmi-lightbox-cap{position:fixed;left:0;right:0;bottom:18px;text-align:center;color:rgba(255,255,255,.85);font-size:12px;pointer-events:none}";
 
 
 /** 作用域主题类：手动覆盖 → force-*（字面量直出，真实宿主里也真实生效）；
@@ -1189,7 +1223,73 @@ function AssetsTab(props) {
 // 根组件们：设置页区块 / 中央主面板 / 侧栏图标 / 资产速览浮窗
 // ---------------------------------------------------------------------------
 
-const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "assets"];
+const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "assets", "gallery"];
+
+/** 资料图片（attachments）：上传（直连附件路由）→ 缩略图网格 → 灯箱大图；删除带确认。 */
+function GalleryTab(props) {
+	const { view, post, busy, load } = props;
+	const list = view.attachments || [];
+	const [zoom, setZoom] = useState(null);
+	const [uploading, setUploading] = useState(false);
+	const [uploadError, setUploadError] = useState("");
+	const fileRef = useRef(null);
+	const pick = () => { if (fileRef.current) fileRef.current.click(); };
+	const onFiles = async (event) => {
+		const files = Array.from((event.target && event.target.files) || []);
+		if (files.length === 0) return;
+		setUploading(true);
+		setUploadError("");
+		try {
+			for (const file of files) {
+				const res = await fetch(ATTACH_ROUTE, {
+					credentials: "same-origin",
+					method: "POST",
+					headers: {
+						"Content-Type": file.type || "application/octet-stream",
+						"x-dmi-name": encodeURIComponent(file.name || "image"),
+					},
+					body: await file.arrayBuffer(),
+				});
+				const body = await res.json().catch(() => null);
+				if (!res.ok || body === null || !body.ok) {
+					throw new Error((body && body.error && body.error.message) || ("HTTP " + res.status));
+				}
+			}
+			if (load) await load();
+		} catch (err) {
+			setUploadError(t("gallery.uploadFail") + String(err && err.message ? err.message : err));
+		} finally {
+			setUploading(false);
+			if (fileRef.current) fileRef.current.value = "";
+		}
+	};
+	const del = (id) => {
+		if (!window.confirm(t("gallery.confirmDel"))) return;
+		post("attachment-delete", { id });
+	};
+	return h("div", null,
+		h("input", { ref: fileRef, type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif", multiple: true, style: { display: "none" }, onChange: onFiles }),
+		h("div", { className: "dmi-actions", style: { marginBottom: 12 } },
+			h(Btn, { variant: "primary", busy: uploading || busy, onClick: pick }, uploading ? t("gallery.uploading") : t("gallery.upload"))),
+		uploadError ? h("div", { className: "dmi-error" }, uploadError) : null,
+		list.length === 0
+			? h("div", { className: "dmi-att-empty" },
+				h("span", null, t("gallery.empty")),
+				h("span", { style: { fontSize: 12 } }, t("gallery.emptyHint")))
+			: h("div", { className: "dmi-att-grid" }, list.map((x) =>
+				h("div", { key: x.id, className: "dmi-att-cell", role: "button", tabIndex: 0,
+					"aria-label": x.name,
+					onClick: () => setZoom(x),
+					onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setZoom(x); } } },
+					h("img", { src: ATTACH_ROUTE + "?id=" + encodeURIComponent(x.id), alt: x.name, loading: "lazy" }),
+					h("span", { className: "dmi-att-name" }, x.name),
+					h("button", { type: "button", className: "dmi-att-del", title: t("gallery.del"), "aria-label": t("gallery.del"),
+						onClick: (e) => { e.stopPropagation(); del(x.id); } }, "✕")))),
+		zoom !== null ? h("div", { className: "dmi-lightbox", onClick: () => setZoom(null) },
+			h("img", { key: zoom.id, src: ATTACH_ROUTE + "?id=" + encodeURIComponent(zoom.id), alt: zoom.name }),
+			h("div", { className: "dmi-lightbox-cap" },
+				zoom.name + " · " + Math.round((zoom.size || 0) / 1024) + " KB · " + String(zoom.createdAt || "").replace("T", " ").slice(0, 16))) : null);
+}
 
 /** 按 tab 键渲染对应的内容组件。 */
 function TabBody(tab, tabProps) {
@@ -1198,6 +1298,7 @@ function TabBody(tab, tabProps) {
 	if (tab === "relations") return h(RelationsTab, tabProps);
 	if (tab === "reflections") return h(ReflectionsTab, tabProps);
 	if (tab === "matters") return h(MattersTab, tabProps);
+	if (tab === "gallery") return h(GalleryTab, tabProps);
 	return h(AssetsTab, tabProps);
 }
 
@@ -1212,7 +1313,7 @@ function MyInfoSection(props, ctx) {
 		return () => { relocalize = null; };
 	}, []);
 	useEffect(() => { load(); }, [load]);
-	const tabProps = { view, post, busy };
+	const tabProps = { view, post, busy, load };
 	ensureStyle();
 	return h("div", { className: "dmi-scope" + scopeClassOf(ctx) },
 		h("div", { className: "dmi-root" },
@@ -1258,6 +1359,10 @@ const CARD_ICONS = {
 		h("path", { d: "M6.5 5.5 12 12l5.5-6.5", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" }),
 		h("path", { d: "M12 12v6.5", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" }),
 		h("path", { d: "M8.3 12h7.4M8.3 15.2h7.4", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })),
+	gallery: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
+		h("rect", { x: 3.4, y: 5.4, width: 17.2, height: 13.2, rx: 3, stroke: "currentColor", strokeWidth: 1.9 }),
+		h("circle", { cx: 8.6, cy: 10, r: 1.6, fill: "currentColor" }),
+		h("path", { d: "M4.4 16.4l4.3-4.1c.8-.7 2-.7 2.8 0l4.7 4.5M14.9 14.6l1.5-1.4c.8-.7 2-.7 2.8 0l1.4 1.3", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })),
 };
 
 /** 渐变圆角方块图标（iOS 应用心智）。 */
@@ -1311,6 +1416,15 @@ function domainSummary(domain, view) {
 			empty: !primary && (assets.accounts || []).length === 0,
 		};
 	}
+	if (domain === "gallery") {
+		const list = (view.attachments || []);
+		const latest = list[0];
+		return {
+			stat: list.length > 0 ? list.length + " " + t("gallery.count") : t("gallery.empty"),
+			sub: latest ? String(latest.name).slice(0, 24) : t("gallery.hint"),
+			empty: list.length === 0,
+		};
+	}
 	return { stat: "", sub: "", empty: true };
 }
 
@@ -1334,6 +1448,24 @@ function DomainCard(props) {
 			h("span", { className: "dmi-cardnav-stat" + (sum.empty && !live ? " is-empty" : "") }, statNode),
 			h("span", { className: "dmi-cardnav-sub" }, sum.sub)),
 		h("span", { className: "dmi-cardnav-chev", "aria-hidden": true }, "›"));
+}
+
+/** 打开右栏停靠 tab：宿主暂无稳定公开 API，按已知路径依次尝试，全败返回 false。 */
+function tryOpenDock(ctx) {
+	const tryCall = (getService, method, ...args) => {
+		try {
+			const service = getService();
+			if (service !== undefined && service !== null && typeof service[method] === "function") {
+				service[method](...args);
+				return true;
+			}
+		} catch (e) { /* 该路径不可用，试下一条 */ }
+		return false;
+	};
+	return tryCall(() => serviceOf(ctx, "sidebarRight"), "openTab", DOCK_KIND, { params: {} })
+		|| tryCall(() => serviceOf(ctx, "sidebarRightTabs"), "openTab", DOCK_KIND, { params: {} })
+		|| tryCall(() => serviceOf(ctx, "sidebarRight"), "open", DOCK_KIND)
+		|| tryCall(() => serviceOf(ctx, "layout"), "openSidebarRight", DOCK_KIND);
 }
 
 /** 中央主面板（main keyed slot，id=myinfo）：卡片式仪表盘，点卡片进域详情。 */
@@ -1368,10 +1500,14 @@ function MyInfoPanel(props, ctx) {
 					h("h2", { className: "dmi-page-title" }, t("panel.title")),
 					h("div", { className: "dmi-page-sub" }, who || t("subtitle"))),
 				h(Btn, { size: "sm", onClick: () => {
-					try {
-						const r = serviceOf(ctx, "sidebarRight");
-						if (r && typeof r.openTab === "function") r.openTab(DOCK_KIND, { params: {} });
-					} catch (e) { /* 右栏服务不可用则忽略 */ }
+					if (!tryOpenDock(ctx)) {
+						// 宿主侧没有可用的打开接口：回退到主面板并留控制台线索，不再静默装死。
+						console.warn("dsh-myinfo: no host API could open the right dock tab; falling back to the main panel");
+						try {
+							const l = serviceOf(ctx, "layout");
+							if (l && typeof l.selectPanel === "function") l.selectPanel("myinfo");
+						} catch (e) { /* 忽略 */ }
+					}
 				} }, t("dock.dock")),
 				h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh")),
 				h(ThemeToggle, { ctx }),
@@ -1380,7 +1516,7 @@ function MyInfoPanel(props, ctx) {
 		view === null && error === "" ? h("div", { className: "dmi-empty" }, "…") :
 		view === null ? null :
 		inDetail
-			? h("div", { className: "dmi-detail-body" }, TabBody(page, { view, post, busy }))
+			? h("div", { className: "dmi-detail-body" }, TabBody(page, { view, post, busy, load }))
 			: h("div", { className: "dmi-cards" }, TAB_KEYS.map((key) =>
 				h(DomainCard, { key, domain: key, view, onOpen: () => setPage(key) }))));
 }
@@ -1491,7 +1627,7 @@ function MyInfoDock(props, ctx) {
 		view === null ? null :
 		inDetail ? h("div", { className: "dmi-detail-body", style: { display: "flex", flexDirection: "column", gap: 12 } },
 			h("div", { style: { fontSize: 19, fontWeight: 750, letterSpacing: "-.5px" } }, t("tab." + page)),
-			TabBody(page, { view, post, busy }),
+			TabBody(page, { view, post, busy, load }),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { size: "sm", variant: "primary", onClick: openFull }, t("ov.open"))))
 		: h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
