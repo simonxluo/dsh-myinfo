@@ -10,6 +10,8 @@
  *   career[]    工作经历（公司、职位、时间、内容、薪资）
  *   relations[] 周围的人（姓名、与我的关系、分组、联系方式、备注）
  *   reflections[] 人生感悟（按日期归档，标题/正文/标签）
+ *   profile     画像（agent 对用户的长期理解）：sections[] 维度卡片 +
+ *               history[] 更新记录（date + note）
  *   assets      accounts[]（银行卡/支付宝/微信/股票账户余额）
  *               holdings[]（股票持仓：同花顺等账户的代码/股数/成本/现价）
  */
@@ -74,6 +76,7 @@ export function emptyProfile() {
 		reflections: [],
 		matters: [],
 		attachments: [],
+		profile: { sections: [], history: [] },
 		assets: { accounts: [], holdings: [] },
 		meta: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), idSeq: {} },
 	};
@@ -111,6 +114,27 @@ function normalizeProfile(doc) {
 			openDate: /^\d{4}-\d{2}-\d{2}$/.test(String(x.openDate ?? '')) ? x.openDate : null,
 		}));
 	}
+	// 画像：sections 只留「有字符串 id 且 title/content 至少一项是字符串」的对象并收敛字段类型；
+	// history 只留「date/note 均为字符串」的对象。畸形元素丢弃，其余原样保留。
+	const portrait = (doc.profile !== null && typeof doc.profile === 'object' && !Array.isArray(doc.profile))
+		? doc.profile : null;
+	if (portrait !== null && Array.isArray(portrait.sections)) {
+		profile.profile.sections = portrait.sections.filter(isEntry)
+			.filter((x) => typeof x.id === 'string' && x.id !== '')
+			.filter((x) => typeof x.title === 'string' || typeof x.content === 'string')
+			.map((x) => ({
+				id: x.id,
+				title: typeof x.title === 'string' ? x.title : '',
+				content: typeof x.content === 'string' ? x.content : '',
+				updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : '',
+			}))
+			.filter((x) => x.title !== '' || x.content !== '');
+	}
+	if (portrait !== null && Array.isArray(portrait.history)) {
+		profile.profile.history = portrait.history.filter(isEntry)
+			.filter((x) => typeof x.date === 'string' && x.date !== '' && typeof x.note === 'string' && x.note !== '')
+			.map((x) => ({ date: x.date, note: x.note }));
+	}
 	if (doc.meta !== null && typeof doc.meta === 'object') {
 		if (doc.meta.idSeq !== null && typeof doc.meta.idSeq === 'object' && !Array.isArray(doc.meta.idSeq)) {
 			profile.meta.idSeq = doc.meta.idSeq;
@@ -121,17 +145,38 @@ function normalizeProfile(doc) {
 	return profile;
 }
 
-/** 读取档案；文件缺失或损坏时返回空白档案（损坏会写一行 stderr 提示）。 */
-export function loadProfile() {
+/**
+ * 读取档案。文件缺失 → 空白档案。文件存在但读不了 / JSON 解析失败时分两种口径：
+ * lenient（读路径）写一行 stderr 后返回空白档案，面板与 list 工具仍可降级展示；
+ * strict（写路径）抛 StoreError——绝不把「加载失败的空档案」写回磁盘覆盖真实数据。
+ */
+function readProfile(mode) {
 	const file = dataFile();
+	let raw;
 	try {
-		return normalizeProfile(JSON.parse(readFileSync(file, 'utf8')));
-	} catch {
-		if (existsSync(file)) {
-			process.stderr.write('dsh-myinfo: data.json unreadable, starting empty\n');
+		raw = readFileSync(file, 'utf8');
+	} catch (err) {
+		if (!existsSync(file)) return emptyProfile();
+		process.stderr.write(`dsh-myinfo: data.json unreadable (${err?.message ?? err})\n`);
+		if (mode === 'strict') {
+			throw new StoreError('data.json 读取失败；为避免空档案覆盖真实数据，本次写入已拒绝，请先检查该文件');
 		}
 		return emptyProfile();
 	}
+	try {
+		return normalizeProfile(JSON.parse(raw));
+	} catch {
+		process.stderr.write('dsh-myinfo: data.json is not valid JSON\n');
+		if (mode === 'strict') {
+			throw new StoreError('data.json 已损坏（JSON 解析失败）；为避免空档案覆盖真实数据，本次写入已拒绝，请先修复或从 .bak 备份恢复');
+		}
+		return emptyProfile();
+	}
+}
+
+/** 读取档案；文件缺失或损坏时返回空白档案（损坏会写一行 stderr 提示）。 */
+export function loadProfile() {
+	return readProfile('lenient');
 }
 
 function writeFileMode(file, content, mode) {
@@ -142,21 +187,30 @@ function writeFileMode(file, content, mode) {
 /** 原子替换保存：临时文件 + rename，崩溃不会留下半截 JSON。 */
 export function saveProfile(profile) {
 	const file = dataFile();
-	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-	const tmp = join(dirname(file), '.data.json.tmp');
+	const dir = dirname(file);
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const tmp = join(dir, '.data.json.tmp');
 	writeFileMode(tmp, JSON.stringify(profile, null, '\t') + '\n', 0o600);
 	// fsync 数据文件后再 rename：掉电时 rename 不会跑在数据落盘之前。
 	const fd = openSync(tmp, 'r+');
 	try { fsyncSync(fd); } finally { closeSync(fd); }
 	renameSync(tmp, file);
+	// 目录 fsync 让 rename 本身也持久化（POSIX 原子替换的最后一步）；
+	// 个别文件系统不允许对目录 fsync，失败只影响极端掉电场景，忽略。
+	try {
+		const dfd = openSync(dir, 'r');
+		try { fsyncSync(dfd); } finally { closeSync(dfd); }
+	} catch { /* 目录 fsync 不可用则跳过 */ }
 }
 
 /**
  * 在一次加载-保存事务里变更档案。fn(profile) 的返回值作为结果透传；
- * fn 抛错则不落盘。每一次成功变更都会刷新 meta.updatedAt 并通知订阅者。
+ * fn 抛错则不落盘。加载走 strict 口径：文件存在但损坏时直接抛错而不是
+ * 用空档案继续（否则第一次写入就会把真实数据整个抹掉）。每一次成功变更
+ * 都会刷新 meta.updatedAt 并通知订阅者。
  */
 export function mutate(fn) {
-	const profile = loadProfile();
+	const profile = readProfile('strict');
 	const result = fn(profile);
 	profile.meta.updatedAt = new Date().toISOString();
 	saveProfile(profile);
@@ -409,6 +463,24 @@ export function holdingEntry(input) {
 	};
 }
 
+/** 画像维度条目：标题必填（同名维度整体更新），正文为长文本。 */
+export function profileSectionEntry(input) {
+	if (input === null || typeof input !== 'object') throw new StoreError('画像维度需是对象');
+	return {
+		title: line(input.title, { max: 60, required: true, label: 'title' }),
+		content: text(input.content, { max: 20000, label: 'content' }),
+	};
+}
+
+/** 画像更新记录：日期与说明必填。 */
+export function profileHistoryEntry(input) {
+	if (input === null || typeof input !== 'object') throw new StoreError('画像更新记录需是对象');
+	return {
+		date: ymd(input.date, { required: true, label: 'date' }),
+		note: text(input.note, { max: 2000, required: true, label: 'note' }),
+	};
+}
+
 // ---------------------------------------------------------------------------
 // 汇总视图（面板 GET 与部分工具输出共用）
 // ---------------------------------------------------------------------------
@@ -491,6 +563,12 @@ export function profileView(profile) {
 		relations: [...profile.relations],
 		reflections,
 		matters: matters.map(matterViewEntry),
+		profile: {
+			sections: [...(profile.profile?.sections ?? [])],
+			// 时间线按日期倒序（与感悟一致），磁盘上保持追加顺序。
+			history: [...(profile.profile?.history ?? [])].sort((a, b) =>
+				String(b.date).localeCompare(String(a.date))),
+		},
 		attachments: [...(profile.attachments ?? [])].sort((a, b) =>
 			String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))),
 		assets: {

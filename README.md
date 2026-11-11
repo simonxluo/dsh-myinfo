@@ -36,13 +36,14 @@
 - **Relationships** — people around you and their relation to you, with groups and tags
 - **Reflections** — life notes archived on a dated timeline
 - **Life matters** (since v0.11.0) — things with a beginning and an end (an offer, a repayment plan, a move): start node, stage nodes with checkable done marks, status (open / done / dropped), content and involved subjects; open matters surface in the `personal_context` digest with their next pending stage
+- **Portrait** (since v0.13.0) — the agent's long-term understanding of you: personality / emotional patterns / behavioral patterns / cognitive traits / current situation … each dimension is a section, every meaningful update is logged to a dated history timeline; maintained by the `personal_profile` tool and shown read-only in the panel's Portrait tab
 - **Assets** — bank cards, Alipay / WeChat balances, stock-account cash and holdings (e.g. THS A-share positions), totaled per currency; `refresh-prices` pulls free Tencent quotes (A-share / HK / US) in one call to refresh every holding's live price and market value — tickers only, never account info. Since v0.10.0 the assets panel, dashboard card and overlay pill also track holdings **live**: a session-aware poller hits the free feed every 3 s during market hours (idle off-hours; prices stay in memory) and re-prices positions and totals in real time, A-share style (red = up, green = down)
 
 ## One data source, five surfaces
 
 Everything reads and writes one JSON dossier (default `$DSH_HOME/integrations/dsh-myinfo/data.json`, mode 0600; set the plugin config `dataFile` to relocate it — e.g. onto an agentfs/JuiceFS mount, which syncs the raw data to cloud storage):
 
-- **Agent tools** — `personal_identity` / `personal_career` / `personal_relations` / `personal_reflections` / `personal_matters` / `personal_assets`; record and query straight from chat
+- **Agent tools** — `personal_identity` / `personal_career` / `personal_relations` / `personal_reflections` / `personal_matters` / `personal_assets` / `personal_profile`; record and query straight from chat
 - **`personal_context`** — one call returns the whole personal-context digest (identity, current job, key relations, open matters with next stages, latest reflection, asset totals with top holdings), so the agent picks up your background in real time during a conversation
 - **`personal_search`** — fuzzy keyword search across all seven domains (identity / career / relations / reflections / matters / accounts / holdings); case-insensitive substring match, space-separated keywords are AND-ed, hits return ids, matched fields and snippets — recall anyone, any company, any stock code, any tag from a single keyword
 - **Main panel** (Apple aesthetic, card dashboard) — the sidebar Profile icon opens a card grid: each domain is a card with its summary up front; click a card to dive into the full detail page (back capsule to return)

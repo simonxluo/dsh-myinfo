@@ -1,6 +1,6 @@
 {
   "name": "dsh-myinfo",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Personal profile manager for DeepSeek Harness: identity, career with salary, relationships, dated reflections, life matters (start / stage nodes / status), and an asset ledger. Apple-styled main panel + right dock tab + floating asset overlay + agent tools, with manual dark-mode switch; all local-only.",
   "type": "module",
   "license": "MIT",
@@ -25,6 +25,8 @@
     "tools.js",
     "panel.js",
     "ids.js",
+    "quotes.js",
+    "bench.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -32,6 +34,8 @@
     "docs/*.md",
     "test/host.test.mjs",
     "test/refresh.test.mjs",
+    "test/bench.test.mjs",
+    "test/profile.test.mjs",
     "README.md",
     "LICENSE"
   ],
@@ -48,7 +52,7 @@
     }
   },
   "scripts": {
-    "test": "node test/host.test.mjs && node test/refresh.test.mjs && node test/bench.test.mjs"
+    "test": "node test/host.test.mjs && node test/refresh.test.mjs && node test/bench.test.mjs && node test/profile.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4"

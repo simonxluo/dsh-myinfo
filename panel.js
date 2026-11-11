@@ -2,6 +2,7 @@
  * dsh-myinfo — 设置页面板 API（Host webServer 路由）。
  *
  * GET  返回完整档案视图（profileView：含派生的年龄、在职标记、资产合计）。
+ * GET /_dsh/dsh-myinfo/profile 只读返回画像（sections + history），同口径 localhost 校验。
  * POST {action, ...} 与 agent 工具共用 store 校验：
  *   identity-patch / career-save / career-delete / relation-save /
  *   relation-delete / reflection-save / reflection-delete /
@@ -27,6 +28,7 @@ export const PANEL_ROUTE = '/_dsh/dsh-myinfo/panel';
 export const QUOTES_ROUTE = '/_dsh/dsh-myinfo/quotes';
 export const BENCH_ROUTE = '/_dsh/dsh-myinfo/bench';
 export const ATTACH_ROUTE = '/_dsh/dsh-myinfo/attachment';
+export const PROFILE_ROUTE = '/_dsh/dsh-myinfo/profile';
 
 /** bench 结果缓存（日K数据一天一变，600 秒足够；面板打开时拉一次）。 */
 let benchCache = { at: 0, inflight: null, value: null };
@@ -277,7 +279,8 @@ async function handleAttachment(request, response) {
 	sendPanelJson(response, 200, { ok: true, value: created });
 }
 
-/** POST 动作表：成功返回 {status, value}，未知动作返回 {status, error}。 */function applyAction(body) {
+/** POST 动作表：成功返回 {status, value}，未知动作返回 {status, error}。 */
+function applyAction(body) {
 	const action = String(body?.action ?? '');
 	const id = String(body?.id ?? '').trim();
 	const done = (result) => ({ status: 200, value: result });
@@ -369,6 +372,12 @@ export function installPanelWeb(ctx, poller) {
 						sendPanelJson(response, 403, { ok: false, error: { code: 'forbidden', message: 'dsh-myinfo bench is localhost-only' } });
 						return;
 					}
+					// Host 头也必须是 localhost 名：防 DNS rebinding 域名读对比数据（与 panel/quotes 同口径）。
+					const host = hostVerdict(request.headers.host);
+					if (host !== undefined) {
+						sendPanelJson(response, 403, { ok: false, error: { code: 'forbidden', message: host } });
+						return;
+					}
 					if (request.method !== 'GET') {
 						response.writeHead(405, { allow: 'GET' });
 						response.end();
@@ -416,6 +425,29 @@ export function installPanelWeb(ctx, poller) {
 				},
 			}));
 		}
+		// 画像只读路由（与 panel/quotes 同口径的 localhost + Host 校验），供客户端「画像」页签拉取。
+		webCtx.effect(() => webCtx.webServer.register({
+			kind: 'exact',
+			path: PROFILE_ROUTE,
+			handler: (request, response) => {
+				const remote = String(request.socket?.remoteAddress ?? '');
+				if (remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
+					sendPanelJson(response, 403, { ok: false, error: { code: 'forbidden', message: 'dsh-myinfo profile is localhost-only' } });
+					return;
+				}
+				const host = hostVerdict(request.headers.host);
+				if (host !== undefined) {
+					sendPanelJson(response, 403, { ok: false, error: { code: 'forbidden', message: host } });
+					return;
+				}
+				if (request.method !== 'GET') {
+					response.writeHead(405, { allow: 'GET' });
+					response.end();
+					return;
+				}
+				sendPanelJson(response, 200, { ok: true, value: profileView(loadProfile()).profile });
+			},
+		}));
 		webCtx.effect(() => webCtx.webServer.register({
 			kind: 'exact',
 			path: PANEL_ROUTE,

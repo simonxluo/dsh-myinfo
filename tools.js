@@ -1,8 +1,9 @@
 /**
  * dsh-myinfo — agent 工具：personal_identity / personal_career /
  * personal_relations / personal_reflections / personal_matters /
- * personal_assets，外加一次性摘要工具 personal_context（对话中实时拉取
- * 用户个人上下文）与跨档案模糊搜索 personal_search（一个关键词查全部类别）。
+ * personal_assets / personal_profile，外加一次性摘要工具 personal_context
+ * （对话中实时拉取用户个人上下文）与跨档案模糊搜索 personal_search
+ * （一个关键词查全部类别）。
  *
  * 工具是档案的唯一写入方之一（另一方是设置页面板）；两者共用 store.js
  * 的校验与 mutate 事务。list/get 返回结构化 JSON，render 同时给出可读
@@ -11,7 +12,7 @@
 import {
 	StoreError, accountEntry, careerEntry, holdingEntry, identityPatch,
 	loadProfile, mutate, profileView, reflectionEntry, relationEntry, validId,
-	matterEntry,
+	matterEntry, profileSectionEntry, profileHistoryEntry,
 } from './store.js';
 import { nextIdIn } from './ids.js';
 import { buildBench } from './bench.js';
@@ -20,6 +21,17 @@ const OBJ_SCHEMA = { type: 'object', additionalProperties: true };
 
 function block(text) {
 	return [{ type: 'text', text }];
+}
+
+/**
+ * 渲染入口解包：add/update/delete 等动作返回 {id, action, profile: 完整视图} 包装，
+ * get/list 直接返回完整视图。完整视图 v0.13 起自带 profile（画像）键，不能再用
+ * 「有 profile 键」判包装——改用「有 profile 且没有 identity」判包装（包装绝无
+ * identity，完整视图必有）。
+ */
+function unwrapView(v) {
+	return v !== null && typeof v === 'object' && v.profile !== undefined && v.identity === undefined
+		? v.profile : v;
 }
 
 function str(args, key) {
@@ -119,6 +131,24 @@ function renderMatters(view) {
 			lines.push(`- [${mark}] ${date}${stage.label}`);
 		}
 		if (entry.notes) lines.push(`备注：${entry.notes}`);
+	}
+	return lines.join('\n');
+}
+
+/** 画像渲染：每个维度一段（标题加粗 + 原文），末尾附更新记录时间线。 */
+function renderProfile(view) {
+	const portrait = view.profile || { sections: [], history: [] };
+	if (portrait.sections.length === 0 && portrait.history.length === 0) {
+		return '### 画像\n（空，用 personal_profile 的 upsert-section 动作记录对用户的理解）';
+	}
+	const lines = ['### 画像'];
+	for (const section of portrait.sections) {
+		lines.push(`\n**${section.title}**`);
+		if (section.content) lines.push(section.content);
+	}
+	if (portrait.history.length > 0) {
+		lines.push('\n**更新记录**');
+		for (const entry of portrait.history) lines.push(`- ${entry.date}：${entry.note}`);
 	}
 	return lines.join('\n');
 }
@@ -880,7 +910,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderIdentity(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderIdentity(unwrapView(v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -911,7 +941,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderCareer(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderCareer(unwrapView(v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -946,7 +976,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderRelations(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderRelations(unwrapView(v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -981,7 +1011,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderReflections(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderReflections(unwrapView(v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -1019,7 +1049,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderMatters(v && v.profile !== undefined ? v.profile : v)) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderMatters(unwrapView(v))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -1081,7 +1111,7 @@ export function buildTools() {
 				required: ['action'],
 				additionalProperties: false,
 			},
-			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(v && v.action === 'refresh-prices' ? renderRefresh(v) : (v && v.action === 'bench' ? renderBench(v) : renderAssets(v && v.profile !== undefined ? v.profile : v))) },
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(v && v.action === 'refresh-prices' ? renderRefresh(v) : (v && v.action === 'bench' ? renderBench(v) : renderAssets(unwrapView(v)))) },
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
@@ -1107,6 +1137,68 @@ export function buildTools() {
 					return { ...result, profile: profileView(loadProfile()) };
 				}
 				throw new StoreError('action 需是 get / refresh-prices / bench / save-account / delete-account / save-holding / delete-holding');
+			},
+		},
+		{
+			name: 'personal_profile',
+			description:
+				'管理「画像」——agent 对用户的长期理解与协作偏好：性格/情绪模式/行为模式/认知特点/当前处境等维度各成一个 section，每次重要更新记入 history。' +
+				'get 查看全部；upsert-section 按标题新增或整体更新一个维度（同标题即更新）；delete-section 按 id 删除；add-history 追加一条更新记录。' +
+				'对用户形成新的稳定认知、用户问「你怎么看我」、或要求查看/修正画像时调用。',
+			parameters: {
+				type: 'object',
+				properties: {
+					action: { type: 'string', enum: ['get', 'upsert-section', 'delete-section', 'add-history'], description: '操作类型' },
+					id: { type: 'string', description: 'delete-section 必填：维度 id（get 结果里每个 section 带 id）' },
+					title: { type: 'string', description: 'upsert-section 必填：维度标题，如 性格/情绪模式/行为模式/认知特点/当前处境/红线；同标题的维度整体更新' },
+					content: { type: 'string', description: 'upsert-section 必填：维度正文（markdown，整体替换该维度内容）' },
+					date: { type: 'string', description: 'add-history 必填：记录日期 YYYY-MM-DD' },
+					note: { type: 'string', description: 'add-history 必填：这次画像更新了什么' },
+				},
+				required: ['action'],
+				additionalProperties: false,
+			},
+			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderProfile(unwrapView(v))) },
+			async execute(rawArgs) {
+				const args = rawArgs || {};
+				const action = str(args, 'action');
+				if (action === 'get') return profileView(loadProfile());
+				if (action === 'upsert-section') {
+					const value = profileSectionEntry({ title: args.title, content: args.content });
+					const { result } = mutate((profile) => {
+						const sections = profile.profile.sections;
+						const index = sections.findIndex((x) => x.title === value.title);
+						if (index >= 0) {
+							sections[index] = { id: sections[index].id, ...value, updatedAt: new Date().toISOString() };
+							return { id: sections[index].id, action: 'update' };
+						}
+						const next = { id: nextIdIn(sections, 'profileSection', profile.meta), ...value, updatedAt: new Date().toISOString() };
+						sections.push(next);
+						return { id: next.id, action: 'add' };
+					});
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				if (action === 'delete-section') {
+					const id = str(args, 'id');
+					const { result } = mutate((profile) => {
+						if (!validId(id)) throw new StoreError('画像维度 id 非法');
+						const sections = profile.profile.sections;
+						const index = sections.findIndex((x) => x.id === id);
+						if (index < 0) throw new StoreError(`画像维度 id=${id} 不存在`);
+						sections.splice(index, 1);
+						return { id, action: 'delete' };
+					});
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				if (action === 'add-history') {
+					const value = profileHistoryEntry({ date: args.date, note: args.note });
+					const { result } = mutate((profile) => {
+						profile.profile.history.push({ ...value });
+						return { action: 'add-history', date: value.date };
+					});
+					return { ...result, profile: profileView(loadProfile()) };
+				}
+				throw new StoreError('action 需是 get / upsert-section / delete-section / add-history');
 			},
 		},
 		{

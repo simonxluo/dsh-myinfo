@@ -55,6 +55,7 @@ zh: {
 	"tab.relations": "人际关系",
 	"tab.reflections": "人生感悟",
 	"tab.matters": "人生事项",
+	"tab.profile": "画像",
 	"tab.assets": "资产",
 	"tab.gallery": "资料图片",
 	"gallery.hint": "证件、合同、截图等资料图，存本机不外传",
@@ -82,8 +83,12 @@ zh: {
 	"empty.relations": "还没有记录周围的人。",
 	"empty.reflections": "还没有人生感悟。",
 	"empty.matters": "还没有人生事项。",
+	"empty.profile": "还没有画像；由 agent 在对话中通过 personal_profile 工具维护。",
 	"empty.assets": "还没有资产记录。",
 	"empty.holdings": "该账户暂无持仓记录。",
+	"profile.history": "更新记录",
+	"profile.sectionsCount": "个维度",
+	"f.reflectionContent": "正文",
 	"error.load": "加载失败：",
 	"error.save": "保存失败：",
 	"hint.updatedAt": "最后更新",
@@ -138,6 +143,7 @@ en: {
 	"tab.relations": "Relationships",
 	"tab.reflections": "Reflections",
 	"tab.matters": "Matters",
+	"tab.profile": "Portrait",
 	"tab.assets": "Assets",
 	"tab.gallery": "Gallery",
 	"gallery.hint": "ID docs, contracts, screenshots — stored locally only",
@@ -158,8 +164,12 @@ en: {
 	"empty.relations": "No people recorded yet.",
 	"empty.reflections": "No reflections yet.",
 	"empty.matters": "No matters yet.",
+	"empty.profile": "No portrait yet; the agent maintains it via the personal_profile tool.",
 	"empty.assets": "No assets recorded yet.",
 	"empty.holdings": "No holdings under this account.",
+	"profile.history": "History",
+	"profile.sectionsCount": "sections",
+	"f.reflectionContent": "Content",
 	"error.load": "Failed to load: ",
 	"error.save": "Save failed: ",
 	"hint.updatedAt": "Updated",
@@ -239,6 +249,7 @@ async function api(action, payload) {
 
 const QUOTES_ROUTE = "_dsh/dsh-myinfo/quotes";
 const ATTACH_ROUTE = "_dsh/dsh-myinfo/attachment";
+const PROFILE_ROUTE = "_dsh/dsh-myinfo/profile";
 
 const quoteHub = { state: { quotes: null, meta: null }, subs: new Set(), timer: 0, inFlight: false };
 
@@ -453,6 +464,7 @@ const STYLE_CSS = ""
 + ".dmi-ico-reflections{background:linear-gradient(160deg,#BF5AF2,#8944AB)}"
 + ".dmi-ico-assets{background:linear-gradient(160deg,#30D158,#0E9F13)}"
 + ".dmi-ico-gallery{background:linear-gradient(160deg,#64D2FF,#0A84FF)}"
++ ".dmi-ico-profile{background:linear-gradient(160deg,#5E5CE6,#3634A3)}"
 + ".dmi-cardnav-body{min-width:0;width:100%;display:flex;flex-direction:column;gap:3px}"
 + ".dmi-cardnav-title{font-size:12.5px;font-weight:600;color:var(--dmi-text-2);letter-spacing:-.05px}"
 + ".dmi-cardnav-stat{font-size:17px;font-weight:750;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
@@ -1066,6 +1078,72 @@ function MattersTab(props) {
 }
 
 // ---------------------------------------------------------------------------
+// 页签：画像（sections 卡片 + history 时间线；数据走专用只读路由）
+// ---------------------------------------------------------------------------
+
+/** 拉取 /_dsh/dsh-myinfo/profile（与 agent 工具同一份数据）；独立于 useMyInfoData。 */
+function usePortrait() {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	const alive = useRef(true);
+	useEffect(() => () => { alive.current = false; }, []);
+	const load = useCallback(async () => {
+		setBusy(true);
+		try {
+			const res = await fetch(PROFILE_ROUTE, { credentials: "same-origin" });
+			const body = await res.json();
+			if (!res.ok || !body || !body.ok) {
+				throw new Error((body && body.error && body.error.message) || ("HTTP " + res.status));
+			}
+			if (!alive.current) return;
+			setData(body.value || { sections: [], history: [] });
+			setError("");
+		} catch (err) {
+			if (alive.current) setError(t("error.load") + String(err && err.message ? err.message : err));
+		} finally {
+			if (alive.current) setBusy(false);
+		}
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	return { data, error, busy, load };
+}
+
+function ProfileTab(props) {
+	const { data, error, busy, load } = usePortrait();
+	const sections = (data && data.sections) || [];
+	const history = (data && data.history) || []; // 服务端已按日期倒序
+	if (data === null) {
+		return h("div", { className: "dmi-root" },
+			error !== "" ? h("div", { className: "dmi-error" }, error) : h("div", { className: "dmi-empty" }, "…"),
+			h("div", { className: "dmi-actions" }, h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh"))));
+	}
+	let lastYear = "";
+	return h("div", { className: "dmi-root" },
+		error !== "" ? h("div", { className: "dmi-error" }, error) : null,
+		sections.length === 0 && history.length === 0
+			? h("div", { className: "dmi-empty" }, t("empty.profile"))
+			: h("div", null,
+				sections.map((section) => h("div", { key: section.id, className: "dmi-card", style: { marginBottom: "10px" } },
+					h("div", { className: "dmi-card-head" }, h("span", { className: "dmi-card-title" }, section.title)),
+					section.content ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, section.content) : null)),
+				history.length > 0 ? h("div", null,
+					h("div", { className: "dmi-section-title" }, t("profile.history")),
+					history.map((entry, i) => {
+						const year = String(entry.date || "").slice(0, 4);
+						const header = year !== lastYear ? h("div", { key: "y" + year, className: "dmi-timeline-year" }, year) : null;
+						lastYear = year;
+						return h("div", { key: "h" + i },
+							header,
+							h("div", { className: "dmi-card", style: { marginBottom: "8px" } },
+								h("div", { className: "dmi-card-head" }, h("span", { className: "dmi-card-title" }, entry.date)),
+								h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, entry.note)));
+					})) : null),
+		h("div", { className: "dmi-actions" },
+			h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh"))));
+}
+
+// ---------------------------------------------------------------------------
 // 页签：资产
 // ---------------------------------------------------------------------------
 
@@ -1248,7 +1326,7 @@ function AssetsTab(props) {
 // 根组件们：设置页区块 / 中央主面板 / 侧栏图标 / 资产速览浮窗
 // ---------------------------------------------------------------------------
 
-const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "assets", "gallery"];
+const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "profile", "assets", "gallery"];
 
 /** 资料图片（attachments）：上传（直连附件路由）→ 缩略图网格 → 灯箱大图；删除带确认。 */
 function GalleryTab(props) {
@@ -1323,6 +1401,7 @@ function TabBody(tab, tabProps) {
 	if (tab === "relations") return h(RelationsTab, tabProps);
 	if (tab === "reflections") return h(ReflectionsTab, tabProps);
 	if (tab === "matters") return h(MattersTab, tabProps);
+	if (tab === "profile") return h(ProfileTab, tabProps);
 	if (tab === "gallery") return h(GalleryTab, tabProps);
 	return h(AssetsTab, tabProps);
 }
@@ -1388,6 +1467,11 @@ const CARD_ICONS = {
 		h("rect", { x: 3.4, y: 5.4, width: 17.2, height: 13.2, rx: 3, stroke: "currentColor", strokeWidth: 1.9 }),
 		h("circle", { cx: 8.6, cy: 10, r: 1.6, fill: "currentColor" }),
 		h("path", { d: "M4.4 16.4l4.3-4.1c.8-.7 2-.7 2.8 0l4.7 4.5M14.9 14.6l1.5-1.4c.8-.7 2-.7 2.8 0l1.4 1.3", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })),
+	profile: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
+		h("rect", { x: 3.4, y: 4.6, width: 17.2, height: 14.8, rx: 3, stroke: "currentColor", strokeWidth: 1.9 }),
+		h("circle", { cx: 9, cy: 10.4, r: 1.9, fill: "currentColor" }),
+		h("path", { d: "M5.9 16c.7-2.1 1.8-3.1 3.1-3.1s2.4 1 3.1 3.1", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" }),
+		h("path", { d: "M14.8 9.4h3.6M14.8 12.8h3.6", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" })),
 };
 
 /** 渐变圆角方块图标（iOS 应用心智）。 */
@@ -1439,6 +1523,16 @@ function domainSummary(domain, view) {
 			stat: primary ? fmtMoney(primary.grand) : t("card.empty"),
 			sub: (assets.accounts || []).length + " " + t("card.accounts") + " · " + (assets.holdings || []).length + " " + t("card.holdings"),
 			empty: !primary && (assets.accounts || []).length === 0,
+		};
+	}
+	if (domain === "profile") {
+		const portrait = view.profile || { sections: [], history: [] };
+		const sections = portrait.sections || [];
+		const latest = (portrait.history || [])[0];
+		return {
+			stat: sections.length > 0 ? sections[0].title : t("card.empty"),
+			sub: sections.length + " " + t("profile.sectionsCount") + (latest ? " · " + latest.date : ""),
+			empty: sections.length === 0,
 		};
 	}
 	if (domain === "gallery") {
