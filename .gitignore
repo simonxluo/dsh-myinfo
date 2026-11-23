@@ -1,28 +1,52 @@
-# 运行期个人数据 —— 绝不入库（本插件的核心边界）
-# 真实档案位于 $DSH_HOME/integrations/dsh-myinfo/，为防误拷进仓库，按名字全局排除：
+# ─── 运行期个人数据 —— 绝不入库 ───
+# 真实档案（identity / career / assets / relations / reflections / matters）
+# 位于 $DSH_HOME/integrations/dsh-myinfo/data.json，不在本仓库内；
+# 以下按名字全局兜底，防止误拷进仓库。
 data.json
+data.json.*
 *.local.json
 *.private.json
-test-data/
-fixtures/
+*.bak*
+privateInfo/
+private/
+secrets/
+*.seed.json
 
-# 依赖与构建产物
+# ─── 环境与密钥 ───
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.keystore
+credentials*
+*.token
+.npmrc
+.yarnrc
+
+# ─── 依赖与构建产物 ───
 node_modules/
 lib/
 dist/
+build/
+out/
 *.tsbuildinfo
+coverage/
+.nyc_output/
 
-# 环境与密钥
-.env
-.env.*
-
-# 编辑器/系统（._* 为 macOS 在 exFAT 卷上的 AppleDouble 垃圾）
+# ─── 编辑器 / 系统（._* 为 macOS 在 exFAT 卷上的 AppleDouble 垃圾）───
 .DS_Store
 ._*
 *.swp
+*~
 .idea/
 .vscode/
+Thumbs.db
 
-# 日志
+# ─── 日志 ───
 *.log
 npm-debug.log*
+pnpm-debug.log*
