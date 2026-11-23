@@ -17,7 +17,7 @@ export const BENCH_INDEX = 'sh000300';
 
 /** 内置同行业对照（v1：覆盖当前持仓常见票；其余票配了 bench.json 也能对比）。 */
 export const DEFAULT_PEERS = {
-	'000001': { industry: '家用检测/IVD', peers: ['300482', '002030', '300639', '603658'] },
+	'600519': { industry: '白酒', peers: ['000858', '000568', '600809'] },
 	
 	
 };
