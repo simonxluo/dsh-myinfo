@@ -4,7 +4,7 @@
  * 数据源：腾讯日 K 免费接口（web.ifzq.gtimg.cn，前复权），一次拉 520 根足够覆盖两年。
  * 区间 = 持仓的 openDate（建仓日）→ 最新收盘；未录 openDate 的持仓跳过并提示。
  * 同行业对照表：内置常见票的默认映射，可用数据目录下 bench.json 覆盖/扩展：
- *   { "000001": { "industry": "示例行业", "peers": ["600000", "601166"] } }
+ *   { "600519": { "industry": "白酒", "peers": ["000858", "000568"] } }
  * 纯函数（parseKlines / periodReturn / medianOf）可单测；网络经 fetchImpl 注入。
  */
 import { readFile } from 'node:fs/promises';
@@ -15,11 +15,9 @@ import { quotePrefixOf, inferPrefixByCode } from './tools.js';
 /** 基准指数：沪深300。 */
 export const BENCH_INDEX = 'sh000300';
 
-/** 内置同行业对照（v1：覆盖当前持仓常见票；其余票配了 bench.json 也能对比）。 */
+/** 内置同行业对照（默认为空，避免泄露作者自己的持仓；请用 bench.json 配置）。 */
 export const DEFAULT_PEERS = {
-	'600519': { industry: '白酒', peers: ['000858', '000568', '600809'] },
-	
-	
+	// 不内置任何持仓票：同行业对照请在数据目录 bench.json 里自行配置
 };
 
 /** 日 K 请求地址。 */
