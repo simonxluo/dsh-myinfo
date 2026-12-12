@@ -453,6 +453,13 @@ const STYLE_CSS = ""
 // —— 卡片式仪表盘（主面板：卡片外层摘要，点入域详情）——
 + ".dmi-page>*{max-width:min(1400px,100%);margin-left:auto;margin-right:auto}"
 + ".dmi-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,292px),1fr));gap:16px;margin:6px 0 12px;max-width:none}"
+// 列数只在「整除卡片数」的容器宽度档位切换（8 域 → 1/2/4/8 列）。auto-fill 会按宽度多塞一列：
+// 8 张卡在 3 列排出 3+3+2、在 5/6 列排出 5+3 / 6+2，末行右侧留空——即「数据项不平铺、右侧一片空」。
+// 量的是主面板自身宽度（容器查询），不是视口：左右侧栏开合、右栏停靠页都不受影响。
++ ".dmi-cards-wrap{container-type:inline-size;width:100%;min-width:0;max-width:none;margin:0 auto}"
++ "@container (min-width:608px){.dmi-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}"
++ "@container (min-width:1232px){.dmi-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}"
++ "@container (min-width:2464px){.dmi-cards{grid-template-columns:repeat(8,minmax(0,1fr))}}"
 + ".dmi-cardnav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 42px 15px 16px;border:1px solid var(--dmi-sep);border-radius:18px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm);cursor:pointer;text-align:left;font-family:inherit;color:var(--dmi-text);transition:transform .2s cubic-bezier(.25,.1,.25,1),box-shadow .2s;-webkit-tap-highlight-color:transparent}"
 + ".dmi-cardnav:hover{transform:translateY(-3px);box-shadow:var(--dmi-shadow)}"
 + ".dmi-cardnav:active{transform:scale(.98)}"
@@ -1636,8 +1643,8 @@ function MyInfoPanel(props, ctx) {
 		view === null ? null :
 		inDetail
 			? h("div", { className: "dmi-detail-body" }, TabBody(page, { view, post, busy, load }))
-			: h("div", { className: "dmi-cards" }, TAB_KEYS.map((key) =>
-				h(DomainCard, { key, domain: key, view, onOpen: () => setPage(key) }))));
+			: h("div", { className: "dmi-cards-wrap" }, h("div", { className: "dmi-cards" }, TAB_KEYS.map((key) =>
+				h(DomainCard, { key, domain: key, view, onOpen: () => setPage(key) })))))
 }
 
 /** 资产速览浮窗（shell.overlay）：右下角胶囊 ↔ 毛玻璃速览卡。 */

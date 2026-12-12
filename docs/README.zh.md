@@ -6,7 +6,7 @@
 
 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 本机个人信息档案插件——我是谁、我做过什么、我身边有谁、我想通了什么、我有多少资产。**
 
-[![version](https://img.shields.io/badge/version-0.10.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.13.1-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -44,7 +44,7 @@
 - **agent 工具**：`personal_identity` / `personal_career` / `personal_relations` / `personal_reflections` / `personal_assets`，聊天里直接记录与查询
 - **`personal_context`**：一次调用拿到完整个人上下文摘要（身份、当前在职、身边的人、最新感悟、资产合计与主要持仓），对话中实时获取用户背景
 - **`personal_search`**：跨六域模糊搜索（基本信息/工作经历/周围的人/人生感悟/资产账户/持仓）；大小写不敏感包含匹配，多关键词空格分隔取交集，命中返回 id、命中字段与摘要——一个关键词找回任何朋友、公司、股票代码或标签
-- **主面板**（Apple 风卡片仪表盘）：侧栏「个人档案」图标 → 五域卡片网格（卡片外层是摘要），点卡片进完整详情页，返回胶囊回到网格
+- **主面板**（Apple 风卡片仪表盘）：侧栏「个人档案」图标 → 域卡片网格（卡片外层是摘要），点卡片进完整详情页，返回胶囊回到网格。v0.13.1 起列数只在能整除卡片数的宽度档位切换（1 / 2 / 4 / 8 列，按面板自身宽度而非视口计算），每行都是满的，末行不再空出一块
 - **资产速览浮窗**：右下角毛玻璃胶囊显示总资产，点开速览卡、一键跳主面板，每分钟自动刷新
 - **右侧停靠面板**：会话右栏的档案摘要卡（主面板点「在右侧停靠」或从右栏引导页打开）
 - **设置面板**：DSH 设置 → 「个人信息」，与主面板共用的五域表单

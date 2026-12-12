@@ -127,3 +127,7 @@ workflow 之后的真机端到端（直接调用注册后的 `personal_*` 工具
 ## 14. v0.8.0 档案数据可配置落盘（agentfs/JuiceFS → COS 同步）（2026-10-25）
 
 需求：原始数据结构保存到 agentfs 目录并与 COS 服务同步。环境取证：agentfs 是 JuiceFS 挂载（LaunchAgents com.juicefs.agentfs + macfuse），写入即经 JuiceFS 云同步——无需独立同步链。实现：插件 Config 新增 volatile `dataFile`（绝对路径，空=默认 $DSH_HOME）；store.dataFile() 解析优先级 env DSH_MYINFO_DATA > 配置 > 默认；首次切换自动迁移旧默认文件（复制 + 旧文件改名 .migrated 兜底，跨文件系统安全）。原子写（tmp+fsync+rename）与 0600 保持不变；loadProfile 每次读盘，跨机更新自然可见。本机 profile 配置指向 agentfs/agent/privateInfo/dsh-myinfo/data.json。
+
+## 15. v0.13.1 主面板卡片网格末行留空修复（2026-12-12）
+
+用户反馈：点侧栏左上角「个人档案」进入主面板后，数据项卡片没有平铺，右侧是一整片空白。根因：`.dmi-cards` 用 `repeat(auto-fill, minmax(min(100%,292px),1fr))`，列数只由容器宽度决定、与卡片数无关——8 个域在 3 列排出 3+3+2、在 5 / 6 列排出 5+3 / 6+2，多出来的轨道留在末行右侧；此前 5 域时 1280–1536 宽排出 4+1 更明显。修复：网格外包一层 `container-type:inline-size` 容器，按主面板自身宽度（容器查询，而非视口）只在能整除卡片数的档位切换列数（≥608px 2 列、≥1232px 4 列、≥2464px 8 列），行数恒为整数、无空轨道；右栏停靠页保持单列不变。踩坑：`inline-size` 容器的内联尺寸不再由内容撑开，包裹层作为 `.dmi-page` 的直接子元素会被通用规则 `margin-left/right:auto` 居中并塌成 0 宽——需显式 `width:100%; margin:0 auto; max-width:none`。另外 `STYLE_CSS` 是逐行 `+ "…"` 拼接的表达式，插入注释必须单独成行、新规则保持 `+ "…"` 续接，否则相邻字符串字面量之间落空会算出 `NaN` 混进样式表。验证：把 bundle 在 `vm` 沙箱里执行、取出真实注入的 `STYLE_CSS`，配真实类名搭最小渲染面，Chromium 实测 9 档面板宽度（520 / 700 / 960 / 1180 / 1225 / 1235 / 1240 / 1380 / 2500px）列数为 1 / 2 / 2 / 2 / 2 / 4 / 4 / 4 / 8，末行右侧空隙均为 0px，卡宽 ≥298px；右栏 300 / 480px 均为单列。未做：真实宿主内的目视验收（面板需登录态，浏览器工具打不开）。
