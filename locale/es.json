@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Información personal",
-    "description": "Gestor de perfil personal: identidad, trayectoria con salario, relaciones, reflexiones fechadas y libro de activos. Panel principal estilo Apple, overlay flotante de activos y 5 herramientas de agente; los datos se guardan solo en local."
+    "description": "Perfil personal: identidad, trayectoria con salario, relaciones, reflexiones, asuntos de vida, retrato y libro de activos, compartido con las herramientas de agente. Se encuentra en el panel principal, en la pestaña del acople derecho y en la sección de información personal de los ajustes; el overlay flotante de activos está desactivado de forma predeterminada y se puede activar en los ajustes. Los datos se guardan solo en este equipo."
   }
 }

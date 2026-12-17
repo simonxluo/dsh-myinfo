@@ -6,7 +6,7 @@
 
 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 本机个人信息档案插件——我是谁、我做过什么、我身边有谁、我想通了什么、我有多少资产。**
 
-[![version](https://img.shields.io/badge/version-0.13.1-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.14.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -39,7 +39,7 @@
 
 ## 一份数据、五个入口
 
-所有入口读写同一份 JSON 档案（默认 `$DSH_HOME/integrations/dsh-myinfo/data.json`，权限 0600；可通过插件配置 `dataFile` 改存别处——例如 agentfs/JuiceFS 挂载目录，原始数据随之云同步）：
+所有入口读写同一份 JSON 档案（默认 `$DSH_HOME/integrations/dsh-myinfo/data.json`，权限 0600；可通过插件配置 `dataFile` 改存别处——例如 JuiceFS 挂载目录，原始数据随之云同步）：
 
 - **agent 工具**：`personal_identity` / `personal_career` / `personal_relations` / `personal_reflections` / `personal_assets`，聊天里直接记录与查询
 - **`personal_context`**：一次调用拿到完整个人上下文摘要（身份、当前在职、身边的人、最新感悟、资产合计与主要持仓），对话中实时获取用户背景

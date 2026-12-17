@@ -1,7 +1,7 @@
 {
   "name": "dsh-myinfo",
-  "version": "0.13.1",
-  "description": "Personal profile manager for DeepSeek Harness: identity, career with salary, relationships, dated reflections, life matters (start / stage nodes / status), and an asset ledger. Apple-styled main panel + right dock tab + floating asset overlay + agent tools, with manual dark-mode switch; all local-only.",
+  "version": "0.14.0",
+  "description": "Personal profile for DeepSeek Harness: identity, career with salary, relationships, dated reflections, life matters (start / stage nodes / status), portrait, and an asset ledger, shared with the agent tools. Open it from the main panel, the right-dock tab, or the Personal Info section in Settings; the floating asset overlay is off by default and can be turned on in Settings. Data stays local.",
   "type": "module",
   "license": "MIT",
   "author": "simonxluo",
@@ -56,5 +56,13 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/simonxluo/dsh-myinfo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/simonxluo/dsh-myinfo/issues"
+  },
+  "homepage": "https://github.com/simonxluo/dsh-myinfo#readme"
 }

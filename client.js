@@ -66,6 +66,7 @@ zh: {
 	"gallery.uploadFail": "上传失败：",
 	"gallery.count": "张",
 	"gallery.del": "删除",
+	"gallery.close": "关闭大图",
 	"gallery.confirmDel": "删除这张图片？",
 	"action.save": "保存",
 	"action.cancel": "取消",
@@ -126,7 +127,12 @@ zh: {
 	"ov.title": "资产速览",
 	"ov.open": "打开完整档案",
 	"ov.empty": "暂无资产 · 点击录入",
+	"ov.close": "收起资产速览",
 	"ov.updated": "更新于",
+	"ov.switch": "资产浮窗",
+	"ov.switchTitle": "资产浮窗：{state}。打开后，界面右下角常驻显示资产速览",
+	"ov.on": "开",
+	"ov.off": "关",
 	"stat.bank": "银行卡", "stat.pay": "支付软件", "stat.stock": "股票账户余额", "stat.holdings": "持仓市值", "stat.grand": "总资产",
 	"holdings.of": "持仓明细",
 	"q.live": "实时",
@@ -154,6 +160,7 @@ en: {
 	"gallery.uploadFail": "Upload failed: ",
 	"gallery.count": "images",
 	"gallery.del": "Delete",
+	"gallery.close": "Close image",
 	"gallery.confirmDel": "Delete this image?",
 	"action.save": "Save", "action.cancel": "Cancel", "action.edit": "Edit", "action.delete": "Delete",
 	"action.add": "Add", "action.refresh": "Refresh",
@@ -207,7 +214,12 @@ en: {
 	"ov.title": "Assets",
 	"ov.open": "Open full profile",
 	"ov.empty": "No assets yet",
+	"ov.close": "Collapse asset summary",
 	"ov.updated": "Updated",
+	"ov.switch": "Asset overlay",
+	"ov.switchTitle": "Asset overlay: {state}. When on, an asset summary stays pinned at the bottom-right corner",
+	"ov.on": "on",
+	"ov.off": "off",
 	"stat.bank": "Bank", "stat.pay": "Payments", "stat.stock": "Stock balance", "stat.holdings": "Holdings value", "stat.grand": "Net total",
 	"holdings.of": "Holdings",
 	"q.live": "Live",
@@ -332,7 +344,7 @@ function fmtPct(pct) {
 // 样式（dmi-*）
 // ---------------------------------------------------------------------------
 
-// Apple 设计语言：SF 字体栈、毛玻璃材质、hairline 分隔、大圆角、克制动效。
+// 样式跟随宿主：继承宿主字体，颜色走 --dsw-alias-* 主题变量；表面不透明，无毛玻璃、无悬停位移。
 // 颜色 token 三层结构：
 //   ① 自动（.dmi-scope / .dmi-scope.dmi-auto-dark）：宿主 --dsw-alias-* 变量优先、
 //      Apple 字面量兜底——跟随宿主主题，深浅两版只是兜底字面量不同；
@@ -345,58 +357,69 @@ const STYLE_CSS = ""
 + ".dmi-scope{--dmi-accent:var(--dsw-alias-brand-primary,#007AFF);--dmi-red:var(--dsw-alias-state-error-primary,#FF3B30);--dmi-green:var(--dsw-alias-state-success-primary,#34C759);--dmi-orange:var(--dsw-alias-state-warn-primary,#FF9500);"
 + "--dmi-text:var(--dsw-alias-label-primary,#1d1d1f);--dmi-text-2:var(--dsw-alias-label-secondary,rgba(60,60,67,.66));--dmi-text-3:color-mix(in srgb,var(--dmi-text-2) 62%,transparent);"
 + "--dmi-sep:var(--dsw-alias-border-l1,rgba(0,0,0,.08));--dmi-fill:color-mix(in srgb,var(--dmi-text) 8%,transparent);--dmi-fill-2:color-mix(in srgb,var(--dmi-text) 14%,transparent);"
-+ "--dmi-bg:var(--dsw-alias-bg-overlay,rgba(255,255,255,.72));--dmi-bg-elev:var(--dsw-alias-bg-layer-1,rgba(255,255,255,.88));"
++ "--dmi-bg:var(--dsw-alias-bg-overlay,rgba(255,255,255,1));--dmi-bg-elev:var(--dsw-alias-bg-layer-1,rgba(255,255,255,.88));"
 + "--dmi-shadow:0 10px 40px rgba(0,0,0,.14),0 2px 10px rgba(0,0,0,.06);--dmi-shadow-sm:0 2px 10px rgba(0,0,0,.08);"
-+ "font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Helvetica Neue',sans-serif;"
-+ "-webkit-font-smoothing:antialiased;color:var(--dmi-text)}"
++ "--dmi-ease:cubic-bezier(.23,1,.32,1);"
+// 两个「放在实底上的文字色」，必须分开：
+// --dmi-on-brand：品牌色实底按钮上的文字。取宿主的 on-brand token（宿主自己的主按钮就是 brand-primary 配它），
+//   没有 token 时退到页面底色 bg-base。不能取 label-primary——暗色主题里它与 brand-primary 同值，会白底白字。
+// --dmi-on-dark：照片压暗条、黑色半透明圆钮、灯箱字幕上的文字，始终是浅色。
+// --dmi-accent-hover：主按钮 hover 底色，往所在表面混一点；强制主题各给一个更深的字面蓝。
++ "--dmi-on-brand:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base,#fff));--dmi-on-dark:#fff;--dmi-accent-hover:color-mix(in srgb,var(--dmi-accent) 86%,var(--dmi-bg));"
++ "color:var(--dmi-text)}"
 // 自动深色：仍引用宿主 dsw 变量（跟随宿主），仅兜底字面量换深色。
 + ".dmi-scope.dmi-auto-dark{--dmi-accent:var(--dsw-alias-brand-primary,#0A84FF);--dmi-red:var(--dsw-alias-state-error-primary,#FF453A);--dmi-green:var(--dsw-alias-state-success-primary,#30D158);--dmi-orange:var(--dsw-alias-state-warn-primary,#FF9F0A);"
 + "--dmi-text:var(--dsw-alias-label-primary,#f5f5f7);--dmi-text-2:var(--dsw-alias-label-secondary,rgba(235,235,245,.64));"
 + "--dmi-sep:var(--dsw-alias-border-l1,rgba(255,255,255,.12));"
-+ "--dmi-bg:var(--dsw-alias-bg-overlay,rgba(32,32,36,.66));--dmi-bg-elev:var(--dsw-alias-bg-layer-1,rgba(48,48,52,.82));"
++ "--dmi-bg:var(--dsw-alias-bg-overlay,rgba(32,32,36,1));--dmi-bg-elev:var(--dsw-alias-bg-layer-1,rgba(48,48,52,.82));"
 + "--dmi-shadow:0 12px 44px rgba(0,0,0,.5),0 2px 12px rgba(0,0,0,.3);--dmi-shadow-sm:0 2px 12px rgba(0,0,0,.35)}"
 // 手动覆盖：字面量直出（不再 var(--dsw-...)），整页表面（dmi-page/dmi-dockpage/dmi-root）补底色。
-+ ".dmi-scope.dmi-force-light{--dmi-accent:#007AFF;--dmi-red:#FF3B30;--dmi-green:#34C759;--dmi-orange:#FF9500;"
++ ".dmi-scope.dmi-force-light{--dmi-accent:#007AFF;--dmi-red:#FF3B30;--dmi-green:#34C759;--dmi-orange:#FF9500;--dmi-on-brand:#fff;--dmi-on-dark:#fff;--dmi-accent-hover:#0071E3;"
 + "--dmi-text:#1d1d1f;--dmi-text-2:rgba(60,60,67,.66);--dmi-sep:rgba(0,0,0,.08);"
-+ "--dmi-bg:rgba(252,252,253,.94);--dmi-bg-elev:rgba(255,255,255,.96);"
++ "--dmi-bg:rgba(252,252,253,1);--dmi-bg-elev:rgba(255,255,255,.96);"
 + "--dmi-shadow:0 10px 40px rgba(0,0,0,.14),0 2px 10px rgba(0,0,0,.06);--dmi-shadow-sm:0 2px 10px rgba(0,0,0,.08)}"
-+ ".dmi-scope.dmi-force-dark{--dmi-accent:#0A84FF;--dmi-red:#FF453A;--dmi-green:#30D158;--dmi-orange:#FF9F0A;"
++ ".dmi-scope.dmi-force-dark{--dmi-accent:#0A84FF;--dmi-red:#FF453A;--dmi-green:#30D158;--dmi-orange:#FF9F0A;--dmi-on-brand:#fff;--dmi-on-dark:#f5f5f7;--dmi-accent-hover:#0071E3;"
 + "--dmi-text:#f5f5f7;--dmi-text-2:rgba(235,235,245,.64);--dmi-sep:rgba(255,255,255,.12);"
-+ "--dmi-bg:rgba(28,28,32,.94);--dmi-bg-elev:rgba(30,30,35,.97);"
++ "--dmi-bg:rgba(28,28,32,1);--dmi-bg-elev:rgba(30,30,35,.97);"
 + "--dmi-shadow:0 12px 44px rgba(0,0,0,.5),0 2px 12px rgba(0,0,0,.3);--dmi-shadow-sm:0 2px 12px rgba(0,0,0,.35)}"
 + ".dmi-scope.dmi-force-light.dmi-page,.dmi-scope.dmi-force-dark.dmi-page,"
 + ".dmi-scope.dmi-force-light.dmi-dockpage,.dmi-scope.dmi-force-dark.dmi-dockpage{background:var(--dmi-bg-elev)}"
 + ".dmi-scope.dmi-force-light .dmi-root,.dmi-scope.dmi-force-dark .dmi-root{background:var(--dmi-bg-elev);border-radius:14px}"
 + ".dmi-scope *{box-sizing:border-box}"
-// —— 通用控件：按钮（iOS fill / tinted / plain）、输入、分段控件 ——
-+ ".dmi-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 16px;font-size:13px;font-weight:500;border-radius:999px;cursor:pointer;border:none;background:var(--dmi-fill);color:var(--dmi-text);transition:background .18s,transform .12s,opacity .18s;white-space:nowrap;font-family:inherit}"
+// —— 通用控件：按钮（实心 / 浅色 / 纯文字）、输入、分段控件 ——
++ ".dmi-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 16px;font-size:13px;font-weight:500;border-radius:999px;cursor:pointer;border:none;background:var(--dmi-fill);color:var(--dmi-text);transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease),opacity .16s var(--dmi-ease);white-space:nowrap;font-family:inherit}"
 + ".dmi-btn:hover:not(:disabled){background:var(--dmi-fill-2)}"
 + ".dmi-btn:active:not(:disabled){transform:scale(.96)}"
 + ".dmi-btn:disabled{opacity:.4;cursor:default}"
 + ".dmi-btn--sm{padding:3px 12px;font-size:12px}"
-+ ".dmi-btn--primary{background:var(--dmi-accent);color:#fff}"
-+ ".dmi-btn--primary:hover:not(:disabled){background:var(--dmi-accent);filter:brightness(1.08)}"
++ ".dmi-btn--icon{padding:4px 8px}"
++ ".dmi-btn--primary{background:var(--dmi-accent);color:var(--dmi-on-brand)}"
++ ".dmi-btn--primary:hover:not(:disabled){background:var(--dmi-accent-hover)}"
 + ".dmi-btn--danger{color:var(--dmi-red);background:transparent}"
-+ ".dmi-btn--danger:hover:not(:disabled){background:rgba(255,59,48,.1)}"
++ ".dmi-btn--danger:hover:not(:disabled){background:color-mix(in srgb,var(--dmi-red) 10%,transparent)}"
+// 开关型按钮（role="switch"）：开 = 品牌色浅底，与 dmi-chip--money 同一套色；状态另有 aria-checked 与文字。
++ ".dmi-btn[aria-checked='true']{background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);color:var(--dmi-accent)}"
++ ".dmi-btn[aria-checked='true']:hover:not(:disabled){background:color-mix(in srgb,var(--dmi-accent) 18%,transparent)}"
 + ".dmi-seg{display:inline-flex;background:var(--dmi-fill);border-radius:10px;padding:2px;gap:2px}"
-+ ".dmi-seg button{border:none;background:transparent;padding:5px 14px;border-radius:8px;font:inherit;font-size:13px;color:var(--dmi-text-2);cursor:pointer;transition:color .18s,background .18s,box-shadow .18s;white-space:nowrap}"
++ ".dmi-seg button{border:none;background:transparent;padding:5px 14px;border-radius:8px;font:inherit;font-size:13px;color:var(--dmi-text-2);cursor:pointer;transition:color .16s var(--dmi-ease),background-color .16s var(--dmi-ease);white-space:nowrap}"
 + ".dmi-seg button:hover{color:var(--dmi-text)}"
++ ".dmi-seg button:active{background:var(--dmi-fill-2)}"
 + ".dmi-seg button.is-active{background:var(--dmi-bg-elev);color:var(--dmi-text);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06)}"
-+ ".dmi-input,.dmi-select,.dmi-textarea{padding:7px 12px;border-radius:10px;border:none;background:var(--dmi-fill);color:var(--dmi-text);font-size:13px;font-family:inherit;width:100%;transition:box-shadow .18s,background .18s;outline:none}"
-+ ".dmi-input:focus,.dmi-select:focus,.dmi-textarea:focus{background:var(--dmi-bg-elev);box-shadow:0 0 0 3px color-mix(in srgb,var(--dmi-accent) 30%,transparent)}"
++ ".dmi-input,.dmi-select,.dmi-textarea{padding:7px 12px;border-radius:10px;border:none;background:var(--dmi-fill);color:var(--dmi-text);font-size:13px;font-family:inherit;width:100%;transition:background-color .16s var(--dmi-ease);outline:none}"
+// 输入框的焦点环统一走下面的 :focus-visible outline（不再用 box-shadow 光环）。
++ ".dmi-input:focus-visible,.dmi-select:focus-visible,.dmi-textarea:focus-visible{background:var(--dmi-bg-elev)}"
 + ".dmi-textarea{min-height:76px;resize:vertical;line-height:1.55}"
 + ".dmi-input::placeholder,.dmi-textarea::placeholder{color:var(--dmi-text-3)}"
 // —— 布局骨架 ——
 + ".dmi-root{display:flex;flex-direction:column;gap:14px;font-size:13px;line-height:1.5}"
 + ".dmi-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}"
-+ ".dmi-head h3{margin:0;font-size:20px;font-weight:700;letter-spacing:-.3px}"
++ ".dmi-head h3{margin:0;font-size:20px;font-weight:700}"
 + ".dmi-sub{opacity:.65;font-size:12px}"
 + ".dmi-updated{margin-left:auto;color:var(--dmi-text-3);font-size:11px}"
 + ".dmi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}"
-+ ".dmi-card{border:1px solid var(--dmi-sep);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm);transition:transform .18s}"
-+ ".dmi-card:hover{transform:translateY(-1px)}"
++ ".dmi-card{border:1px solid var(--dmi-sep);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm)}"
 + ".dmi-card-head{display:flex;align-items:center;gap:8px}"
-+ ".dmi-card-title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.2px}"
++ ".dmi-card-title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
 + ".dmi-kv{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--dmi-text-2)}"
 + ".dmi-muted{color:var(--dmi-text-3)}"
 + ".dmi-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}"
@@ -406,47 +429,51 @@ const STYLE_CSS = ""
 + ".dmi-field>span{font-size:12px;color:var(--dmi-text-2)}"
 + ".dmi-field-wide{grid-column:1 / -1}"
 + ".dmi-empty{color:var(--dmi-text-3);padding:20px 6px;text-align:center;font-size:13px}"
-+ ".dmi-error{border:none;background:rgba(255,59,48,.1);color:var(--dmi-red);border-radius:12px;padding:9px 14px;white-space:pre-wrap;font-size:13px}"
-+ ".dmi-timeline-year{font-weight:700;margin:14px 0 6px;font-size:15px;letter-spacing:-.2px}"
++ ".dmi-error{border:none;background:color-mix(in srgb,var(--dmi-red) 10%,transparent);color:var(--dmi-red);border-radius:12px;padding:9px 14px;white-space:pre-wrap;font-size:13px}"
++ ".dmi-timeline-year{font-weight:700;margin:14px 0 6px;font-size:15px}"
 // —— 芯片与统计 ——
 + ".dmi-chip{display:inline-flex;align-items:center;padding:2px 11px;border-radius:999px;font-size:12px;white-space:nowrap;background:var(--dmi-fill);color:var(--dmi-text-2);border:none;font-weight:500}"
-+ ".dmi-chip--ok{background:rgba(52,199,89,.12);color:var(--dmi-green)}"
++ ".dmi-chip--ok{background:color-mix(in srgb,var(--dmi-green) 12%,transparent);color:var(--dmi-green)}"
 + ".dmi-chip--money{background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);color:var(--dmi-accent);font-variant-numeric:tabular-nums}"
-+ ".dmi-chip--warn{background:rgba(255,149,0,.12);color:var(--dmi-orange)}"
++ ".dmi-chip--warn{background:color-mix(in srgb,var(--dmi-orange) 12%,transparent);color:var(--dmi-orange)}"
 + ".dmi-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:12px}"
 + ".dmi-stat{border:1px solid var(--dmi-sep);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm)}"
-+ ".dmi-stat b{font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}"
++ ".dmi-stat b{font-size:17px;font-variant-numeric:tabular-nums}"
 + ".dmi-stat span{font-size:11px;color:var(--dmi-text-3)}"
-+ ".dmi-stat--hero{grid-column:1 / -1;background:linear-gradient(135deg,color-mix(in srgb,var(--dmi-accent) 10%,transparent),transparent);border-color:color-mix(in srgb,var(--dmi-accent) 24%,var(--dmi-sep))}"
-+ ".dmi-stat--hero b{font-size:30px;font-weight:700;letter-spacing:-.6px}"
++ ".dmi-stat--hero{grid-column:1 / -1;background:color-mix(in srgb,var(--dmi-accent) 8%,var(--dmi-bg-elev));border-color:color-mix(in srgb,var(--dmi-accent) 24%,var(--dmi-sep))}"
++ ".dmi-stat--hero b{font-size:30px;font-weight:700}"
 + ".dmi-table{width:100%;border-collapse:collapse;font-size:13px}"
 + ".dmi-table th,.dmi-table td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--dmi-sep);font-variant-numeric:tabular-nums}"
 + ".dmi-table th{font-size:11px;color:var(--dmi-text-3);font-weight:500;text-transform:none}"
-+ ".dmi-section-title{font-weight:650;margin:10px 0 4px;font-size:14px;letter-spacing:-.2px}"
++ ".dmi-section-title{font-weight:600;margin:10px 0 4px;font-size:14px}"
 // —— 主面板（main keyed slot）页面 ——
 + ".dmi-page{height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:28px 32px 40px;scrollbar-width:thin}"
 + ".dmi-page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:18px}"
-+ ".dmi-page-title{font-size:28px;font-weight:750;letter-spacing:-.6px;margin:0}"
++ ".dmi-page-title{font-size:28px;font-weight:700;margin:0}"
 + ".dmi-page-sub{color:var(--dmi-text-2);font-size:13px;margin-top:4px}"
 // —— 浮窗（shell.overlay，position:fixed 自绘） ——
 + ".dmi-ov{position:fixed;right:20px;bottom:20px;z-index:9990;pointer-events:auto;font-variant-numeric:tabular-nums}"
-+ ".dmi-ov-pill{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);color:var(--dmi-text);cursor:pointer;font-size:13px;font-weight:600;letter-spacing:-.2px;transition:transform .18s,box-shadow .18s;user-select:none}"
-+ ".dmi-ov-pill:hover{transform:translateY(-2px);box-shadow:0 14px 46px rgba(0,0,0,.2)}"
-+ ".dmi-ov-pill b{font-size:15px;letter-spacing:-.3px}"
-+ ".dmi-ov-dot{width:8px;height:8px;border-radius:50%;background:var(--dmi-green);box-shadow:0 0 6px var(--dmi-green)}"
-+ ".dmi-ov-card{width:328px;border-radius:22px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);overflow:hidden;color:var(--dmi-text);display:flex;flex-direction:column;animation:dmi-ov-in .28s cubic-bezier(.25,.1,.25,1)}"
++ ".dmi-ov-pill{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease);user-select:none}"
+// hover 只换背景 token，不位移；按压给缩放反馈。
++ ".dmi-ov-pill:hover{background:color-mix(in srgb,var(--dmi-text) 6%,var(--dmi-bg))}"
++ ".dmi-ov-pill:active{transform:scale(.98)}"
++ ".dmi-ov-pill b{font-size:15px}"
++ ".dmi-ov-dot{width:8px;height:8px;border-radius:50%;background:var(--dmi-green);flex:none}"
+// 速览卡：不透明表面（--dmi-bg = 宿主 --dsw-alias-bg-overlay）+ 边框（--dmi-sep = --dsw-alias-border-l1），无毛玻璃。
++ ".dmi-ov-card{width:328px;border-radius:22px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);overflow:hidden;color:var(--dmi-text);display:flex;flex-direction:column;animation:dmi-ov-in .28s var(--dmi-ease)}"
 + "@keyframes dmi-ov-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}"
 + ".dmi-ov-head{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}"
-+ ".dmi-ov-title{font-weight:650;font-size:13px;flex:1;letter-spacing:-.2px}"
-+ ".dmi-ov-x{border:none;background:var(--dmi-fill);color:var(--dmi-text-2);width:22px;height:22px;border-radius:50%;cursor:pointer;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center}"
++ ".dmi-ov-title{font-weight:600;font-size:13px;flex:1}"
++ ".dmi-ov-x{border:none;background:var(--dmi-fill);color:var(--dmi-text-2);width:22px;height:22px;padding:0;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .16s var(--dmi-ease),color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
 + ".dmi-ov-x:hover{background:var(--dmi-fill-2);color:var(--dmi-text)}"
++ ".dmi-ov-x:active{transform:scale(.94)}"
 + ".dmi-ov-hero{padding:4px 18px 12px;display:flex;flex-direction:column;gap:2px}"
-+ ".dmi-ov-hero b{font-size:30px;font-weight:750;letter-spacing:-.8px}"
++ ".dmi-ov-hero b{font-size:30px;font-weight:700}"
 + ".dmi-ov-hero span{font-size:11px;color:var(--dmi-text-3)}"
 + ".dmi-ov-rows{padding:2px 10px 8px;display:flex;flex-direction:column}"
 + ".dmi-ov-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px}"
 + ".dmi-ov-row:hover{background:var(--dmi-fill)}"
-+ ".dmi-ov-row-ico{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;background:var(--dmi-fill);flex:none}"
++ ".dmi-ov-row-ico{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:var(--dmi-fill);color:var(--dmi-text-2);flex:none}"
 + ".dmi-ov-row-label{flex:1;font-size:13px;font-weight:500}"
 + ".dmi-ov-row-val{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}"
 + ".dmi-ov-foot{display:flex;gap:8px;padding:10px 14px 14px;border-top:none}"
@@ -460,45 +487,55 @@ const STYLE_CSS = ""
 + "@container (min-width:608px){.dmi-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}"
 + "@container (min-width:1232px){.dmi-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}"
 + "@container (min-width:2464px){.dmi-cards{grid-template-columns:repeat(8,minmax(0,1fr))}}"
-+ ".dmi-cardnav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 42px 15px 16px;border:1px solid var(--dmi-sep);border-radius:18px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm);cursor:pointer;text-align:left;font-family:inherit;color:var(--dmi-text);transition:transform .2s cubic-bezier(.25,.1,.25,1),box-shadow .2s;-webkit-tap-highlight-color:transparent}"
-+ ".dmi-cardnav:hover{transform:translateY(-3px);box-shadow:var(--dmi-shadow)}"
++ ".dmi-cardnav{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 42px 15px 16px;border:1px solid var(--dmi-sep);border-radius:18px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm);cursor:pointer;text-align:left;font:inherit;color:var(--dmi-text);transition:background-color .16s var(--dmi-ease),border-color .16s var(--dmi-ease),transform .16s var(--dmi-ease);-webkit-tap-highlight-color:transparent}"
+// hover 只换背景/边框 token，卡片不位移；按压给轻微缩放。
++ ".dmi-cardnav:hover{background:color-mix(in srgb,var(--dmi-text) 4%,var(--dmi-bg-elev));border-color:color-mix(in srgb,var(--dmi-text) 28%,var(--dmi-sep))}"
 + ".dmi-cardnav:active{transform:scale(.98)}"
-+ ".dmi-cardnav:focus-visible{outline:2px solid var(--dmi-accent);outline-offset:2px}"
-+ ".dmi-cardnav-ico{width:38px;height:38px;border-radius:10px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;margin-bottom:8px}"
-+ ".dmi-ico-identity{background:linear-gradient(160deg,#0A84FF,#0055D7)}"
-+ ".dmi-ico-career{background:linear-gradient(160deg,#FF9F0A,#FF6A00)}"
-+ ".dmi-ico-relations{background:linear-gradient(160deg,#FF375F,#D70015)}"
-+ ".dmi-ico-reflections{background:linear-gradient(160deg,#BF5AF2,#8944AB)}"
-+ ".dmi-ico-assets{background:linear-gradient(160deg,#30D158,#0E9F13)}"
-+ ".dmi-ico-gallery{background:linear-gradient(160deg,#64D2FF,#0A84FF)}"
-+ ".dmi-ico-profile{background:linear-gradient(160deg,#5E5CE6,#3634A3)}"
+// 图标底：平面浅色（从品牌色派生），图标笔画用品牌色——不再用写死的 iOS 渐变 + 白色图标。
++ ".dmi-cardnav-ico{width:38px;height:38px;border-radius:10px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dmi-accent);background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);margin-bottom:8px}"
 + ".dmi-cardnav-body{min-width:0;width:100%;display:flex;flex-direction:column;gap:3px}"
-+ ".dmi-cardnav-title{font-size:12.5px;font-weight:600;color:var(--dmi-text-2);letter-spacing:-.05px}"
-+ ".dmi-cardnav-stat{font-size:17px;font-weight:750;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
++ ".dmi-cardnav-title{font-size:12.5px;font-weight:600;color:var(--dmi-text-2)}"
++ ".dmi-cardnav-stat{font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
 + ".dmi-cardnav-stat.is-empty{color:var(--dmi-text-3);font-weight:500;font-size:14px}"
 + ".dmi-cardnav-sub{font-size:12px;color:var(--dmi-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
-+ ".dmi-cardnav-chev{position:absolute;top:50%;right:15px;transform:translateY(-50%);color:var(--dmi-text-3);font-size:20px;line-height:1}"
-+ ".dmi-detail-head{display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap;animation:dmi-detail-in .26s cubic-bezier(.25,.1,.25,1)}"
-+ ".dmi-back{display:inline-flex;align-items:center;gap:3px;padding:6px 13px 6px 9px;border-radius:999px;border:none;background:var(--dmi-fill);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background .18s,transform .12s}"
++ ".dmi-cardnav-chev{position:absolute;top:50%;right:15px;transform:translateY(-50%);color:var(--dmi-text-3);display:inline-flex}"
++ ".dmi-detail-head{display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap;animation:dmi-detail-in .26s var(--dmi-ease)}"
++ ".dmi-back{display:inline-flex;align-items:center;gap:3px;padding:6px 13px 6px 9px;border-radius:999px;border:none;background:var(--dmi-fill);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
 + ".dmi-back:hover{background:var(--dmi-fill-2)}"
 + ".dmi-back:active{transform:scale(.96)}"
-+ ".dmi-detail-title{font-size:27px;font-weight:750;letter-spacing:-.7px;flex:1;min-width:0;margin:0}"
-+ ".dmi-detail-body{animation:dmi-detail-in .3s cubic-bezier(.25,.1,.25,1)}"
-+ "@keyframes dmi-detail-in{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}";
++ ".dmi-detail-title{font-size:27px;font-weight:700;flex:1;min-width:0;margin:0}"
++ ".dmi-detail-body{animation:dmi-detail-in .3s var(--dmi-ease)}"
++ "@keyframes dmi-detail-in{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}"
 // —— 右栏停靠：与主面板同款的域卡片网格（窄列单列堆叠）——
 + ".dmi-cards--dock{margin:0;max-width:none}"
 // —— 资料图片（attachments）：缩略图网格 + 灯箱大图 ——
 + ".dmi-att-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:12px}"
-+ ".dmi-att-cell{position:relative;border:1px solid var(--dmi-sep);border-radius:14px;overflow:hidden;background:var(--dmi-fill);aspect-ratio:4/3;cursor:zoom-in;padding:0;-webkit-tap-highlight-color:transparent}"
-+ ".dmi-att-cell:hover{border-color:color-mix(in srgb,var(--dmi-accent) 45%,var(--dmi-sep))}"
++ ".dmi-att-cell{position:relative;border:1px solid var(--dmi-sep);border-radius:14px;overflow:hidden;background:var(--dmi-fill);aspect-ratio:4/3;cursor:zoom-in;padding:0;font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;transition:border-color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
++ ".dmi-att-cell:hover{border-color:color-mix(in srgb,var(--dmi-accent) 55%,var(--dmi-sep))}"
++ ".dmi-att-cell:active{transform:scale(.985)}"
 + ".dmi-att-cell img{width:100%;height:100%;object-fit:cover;display:block}"
-+ ".dmi-att-name{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.62));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none}"
-+ ".dmi-att-del{position:absolute;top:6px;right:6px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}"
-+ ".dmi-att-del:hover{background:rgba(255,59,48,.85)}"
+// 文件名压在照片上：留一层中性黑→透明的遮罩（压在图片上的 artwork），文字用「深底上的浅色」别名（--dmi-on-dark）。
++ ".dmi-att-name{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;font-size:11px;color:var(--dmi-on-dark);background:linear-gradient(transparent,rgba(0,0,0,.62));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none}"
+// 删除按钮：盖在图片上，所以用中性的深色半透明底；hover 换错误色 token。图标是自绘 SVG（currentColor）。
++ ".dmi-att-del{position:absolute;top:6px;right:6px;width:22px;height:22px;padding:0;border:none;border-radius:50%;background:rgba(0,0,0,.55);color:var(--dmi-on-dark);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
++ ".dmi-att-del:hover{background:var(--dmi-red)}"
++ ".dmi-att-del:active{transform:scale(.94)}"
 + ".dmi-att-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 12px;color:var(--dmi-text-3);font-size:13px;border:1px dashed var(--dmi-sep);border-radius:16px}"
-+ ".dmi-lightbox{position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:32px}"
-+ ".dmi-lightbox img{max-width:92vw;max-height:88vh;border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.5)}"
-+ ".dmi-lightbox-cap{position:fixed;left:0;right:0;bottom:18px;text-align:center;color:rgba(255,255,255,.85);font-size:12px;pointer-events:none}";
+// 灯箱：盖在整页内容上的中性深色遮罩（artwork），大图不带光晕。
++ ".dmi-lightbox{position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:32px;border:none}"
++ ".dmi-lightbox img{max-width:92vw;max-height:88vh;border-radius:10px}"
++ ".dmi-lightbox-cap{position:fixed;left:0;right:0;bottom:18px;text-align:center;color:var(--dmi-on-dark);font-size:12px;pointer-events:none}"
+// —— 资产卡上的行情状态点：CSS 圆点（不是字符），颜色取状态 token ——
++ ".dmi-live-dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;margin-left:5px;vertical-align:middle;background:var(--dsw-alias-state-idle-primary,var(--dmi-text-3))}"
++ ".dmi-live-dot.is-live{background:var(--dmi-green)}"
+// —— 键盘焦点：所有可交互元素的 :focus-visible 轮廓（输入框保留自己的 outline）——
++ ":where(.dmi-scope) :focus-visible{outline:2px solid var(--dmi-accent);outline-offset:2px}"
++ ":where(.dmi-scope) :is(.dmi-input,.dmi-select,.dmi-textarea):focus-visible{outline-offset:1px}"
+// —— 减少动态效果：作用域内所有过渡与关键帧都即时完成（约等于关闭），按压态的缩放也取消 ——
++ "@media (prefers-reduced-motion:reduce){"
++ ".dmi-scope *,.dmi-scope *::before,.dmi-scope *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}"
++ ".dmi-ov-pill:active,.dmi-ov-x:active,.dmi-cardnav:active,.dmi-att-cell:active,.dmi-att-del:active,.dmi-btn:active:not(:disabled),.dmi-back:active,.dmi-seg button:active{transform:none}"
++ "}";
 
 
 /** 作用域主题类：手动覆盖 → force-*（字面量直出，真实宿主里也真实生效）；
@@ -542,6 +579,47 @@ function setManualTheme(mode) {
 	} catch (e) { /* 忽略持久化失败 */ }
 	for (const fn of themeListeners) { try { fn(); } catch (e2) {} }
 }
+// 资产浮窗开关：与手动外观开关同一套机制（localStorage 持久化 + 模块变量 + 监听者重渲染）。
+// 默认关闭：只有显式存过 "on" 才开。关闭时不注册 shell.overlay slot，浮窗的定时器/轮询/监听一概不挂。
+const OVERLAY_KEY = "dsh-myinfo.overlay"; // "on" | 无（默认关闭）
+var overlayOn = false;
+try { overlayOn = localStorage.getItem(OVERLAY_KEY) === "on"; } catch (e) { /* 无 localStorage 则仅内存态（关闭） */ }
+var overlayListeners = new Set();
+function setOverlayOn(on) {
+	overlayOn = !!on;
+	try {
+		if (overlayOn) localStorage.setItem(OVERLAY_KEY, "on");
+		else localStorage.removeItem(OVERLAY_KEY);
+	} catch (e) { /* 忽略持久化失败 */ }
+	for (const fn of overlayListeners) { try { fn(); } catch (e2) {} }
+}
+
+/** 浮窗 slot 的注销函数（ctx.slots.inject 的返回值）；null = 当前未注册。 */
+var overlaySlotStop = null;
+function disposeOverlaySlot() {
+	if (overlaySlotStop === null) return;
+	const stop = overlaySlotStop;
+	overlaySlotStop = null;
+	try { stop(); } catch (e) { /* 宿主已回收则忽略 */ }
+}
+/** 让 slot 注册状态与开关一致：开 → 注册 shell.overlay；关 → 注销。 */
+function syncOverlaySlot(ctx) {
+	if (!overlayOn) { disposeOverlaySlot(); return; }
+	if (overlaySlotStop !== null) return;
+	try {
+		const stop = ctx.slots.inject("shell.overlay", () => ctx.slots.register({
+			name: "shell.overlay",
+			id: "dsh-myinfo-overlay",
+		}, (props) => AssetOverlay(props, ctx)));
+		// 契约：返回幂等的 disposer；万一宿主没给，用空函数占位，避免注销时抛错。
+		overlaySlotStop = typeof stop === "function" ? stop : () => {};
+	} catch (e) {
+		// 注册失败（例如宿主校验拒绝）：保持未注册，并留控制台线索。
+		overlaySlotStop = null;
+		console.warn("dsh-myinfo: could not register the asset overlay slot", e);
+	}
+}
+
 function systemDark() {
 	return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
 }
@@ -632,7 +710,44 @@ function useThemeTick() {
 	}, []);
 }
 
-/** 外观切换（三态循环 自动→浅色→深色）：自动跟随宿主；手动用字面量覆盖真实生效。 */
+/** 行内图标：与 CARD_ICONS 同一族（24 网格、fill:none、currentColor、圆头笔触）。
+ *  size 为外框边长；图标一律 aria-hidden——含义由旁边的文字或按钮的 aria-label 给出。 */
+function InlineIcon(size, nodes) {
+	return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, ...nodes);
+}
+const INLINE_STROKE = 2; // 卡片图标 1.6–2.3；行内图标更小，统一 2 才与卡片图标看上去同粗
+
+const INLINE_ICONS = {
+	// 月亮：缺口朝右下的月牙。
+	moon: (size) => InlineIcon(size, [
+		h("path", { d: "M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinejoin: "round" }),
+	]),
+	// 太阳：圆 + 八道短射线。
+	sun: (size) => InlineIcon(size, [
+		h("circle", { cx: 12, cy: 12, r: 4.2, stroke: "currentColor", strokeWidth: INLINE_STROKE }),
+		h("path", { d: "M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round" }),
+	]),
+	// 半圆（自动）：左半实心、右半描边——「跟随应用」的惯用图形。
+	contrast: (size) => InlineIcon(size, [
+		h("circle", { cx: 12, cy: 12, r: 8.4, stroke: "currentColor", strokeWidth: INLINE_STROKE }),
+		h("path", { d: "M12 3.6a8.4 8.4 0 0 0 0 16.8Z", fill: "currentColor" }),
+	]),
+	// 叉：关闭/收起。
+	close: (size) => InlineIcon(size, [
+		h("path", { d: "M6.5 6.5l11 11M17.5 6.5l-11 11", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round" }),
+	]),
+	// 右箭头 ›。
+	chevronRight: (size) => InlineIcon(size, [
+		h("path", { d: "M9 5.5l6.5 6.5L9 18.5", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round", strokeLinejoin: "round" }),
+	]),
+	// 左箭头 ‹。
+	chevronLeft: (size) => InlineIcon(size, [
+		h("path", { d: "M15 5.5L8.5 12l6.5 6.5", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round", strokeLinejoin: "round" }),
+	]),
+};
+
+/** 外观切换（三态循环 自动→浅色→深色）：自动跟随宿主；手动用字面量覆盖真实生效。
+ *  按钮只放图标，所以 title / aria-label 写全当前态与下一态。 */
 function ThemeToggle(props) {
 	const [, tick] = useState(0);
 	useEffect(() => {
@@ -645,11 +760,33 @@ function ThemeToggle(props) {
 	const cur = mode === "dark" ? t("theme.dark") : mode === "light" ? t("theme.light") : t("theme.auto");
 	const label = cur + t("theme.next") + (next === "dark" ? t("theme.dark") : next === "light" ? t("theme.light") : t("theme.auto"));
 	return h("button", {
-		className: "dmi-btn dmi-btn--sm",
+		className: "dmi-btn dmi-btn--sm dmi-btn--icon",
+		type: "button",
 		title: label,
 		"aria-label": label,
 		onClick: () => setManualTheme(next),
-	}, mode === "dark" ? "🌙" : mode === "light" ? "☀️" : "🌗");
+	}, (mode === "dark" ? INLINE_ICONS.moon : mode === "light" ? INLINE_ICONS.sun : INLINE_ICONS.contrast)(16));
+}
+
+/** 资产浮窗开关（role="switch"）：与 ThemeToggle 同一行；状态用 aria-checked 表达，文字说明开/关。 */
+function OverlaySwitch(props) {
+	const [, tick] = useState(0);
+	useEffect(() => {
+		const fn = () => tick((v) => v + 1);
+		overlayListeners.add(fn);
+		return () => { overlayListeners.delete(fn); };
+	}, []);
+	const label = t("ov.switch");
+	const stateText = overlayOn ? t("ov.on") : t("ov.off");
+	return h("button", {
+		className: "dmi-btn dmi-btn--sm",
+		type: "button",
+		role: "switch",
+		"aria-checked": overlayOn,
+		title: t("ov.switchTitle").replace("{state}", stateText),
+		"aria-label": label,
+		onClick: () => setOverlayOn(!overlayOn),
+	}, label + "：" + stateText);
 }
 
 // ---------------------------------------------------------------------------
@@ -697,7 +834,7 @@ function Btn(props) {
 	const busy = props.busy === true;
 	const disabled = props.disabled === true || busy;
 	let className = "dmi-btn" + (props.size === "sm" ? " dmi-btn--sm" : "") + (props.variant === "primary" ? " dmi-btn--primary" : "") + (props.variant === "danger" ? " dmi-btn--danger" : "");
-	return h("button", { className, onClick: props.onClick, disabled, title: props.title || "" }, busy ? "…" : null, props.children);
+	return h("button", { type: "button", className, onClick: props.onClick, disabled, title: props.title || "" }, busy ? "…" : null, props.children);
 }
 
 function Chip(props) {
@@ -1377,6 +1514,14 @@ function GalleryTab(props) {
 		if (!window.confirm(t("gallery.confirmDel"))) return;
 		post("attachment-delete", { id });
 	};
+	// 灯箱是盖在整页上的遮罩：开着时 Esc 关闭。焦点仍停在触发它的缩略图上（灯箱不抢焦点），
+	// 所以键盘事件落在 window 上，这里监听 window；关闭后焦点自然回到那张缩略图。
+	useEffect(() => {
+		if (zoom === null) return undefined;
+		const onKey = (e) => { if (e.key === "Escape") setZoom(null); };
+		window.addEventListener("keydown", onKey);
+		return () => { window.removeEventListener("keydown", onKey); };
+	}, [zoom]);
 	return h("div", null,
 		h("input", { ref: fileRef, type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif", multiple: true, style: { display: "none" }, onChange: onFiles }),
 		h("div", { className: "dmi-actions", style: { marginBottom: 12 } },
@@ -1394,8 +1539,9 @@ function GalleryTab(props) {
 					h("img", { src: ATTACH_ROUTE + "?id=" + encodeURIComponent(x.id), alt: x.name, loading: "lazy" }),
 					h("span", { className: "dmi-att-name" }, x.name),
 					h("button", { type: "button", className: "dmi-att-del", title: t("gallery.del"), "aria-label": t("gallery.del"),
-						onClick: (e) => { e.stopPropagation(); del(x.id); } }, "✕")))),
-		zoom !== null ? h("div", { className: "dmi-lightbox", onClick: () => setZoom(null) },
+						onClick: (e) => { e.stopPropagation(); del(x.id); } }, INLINE_ICONS.close(12))))),
+		zoom !== null ? h("div", { className: "dmi-lightbox", role: "button", "aria-label": t("gallery.close"),
+			onClick: () => setZoom(null) },
 			h("img", { key: zoom.id, src: ATTACH_ROUTE + "?id=" + encodeURIComponent(zoom.id), alt: zoom.name }),
 			h("div", { className: "dmi-lightbox-cap" },
 				zoom.name + " · " + Math.round((zoom.size || 0) / 1024) + " KB · " + String(zoom.createdAt || "").replace("T", " ").slice(0, 16))) : null);
@@ -1432,11 +1578,12 @@ function MyInfoSection(props, ctx) {
 				h("h3", null, t("title")),
 				view && view.meta ? h("span", { className: "dmi-updated" }, t("hint.updatedAt") + "：" + String(view.meta.updatedAt || "").replace("T", " ").slice(0, 19)) : null,
 				h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh")),
-				h(ThemeToggle, { ctx })),
+				h(ThemeToggle, { ctx }),
+				h(OverlaySwitch, null)),
 			h("div", { className: "dmi-sub" }, t("subtitle")),
 			error ? h("div", { className: "dmi-error" }, error) : null,
 			h("div", { className: "dmi-seg" }, TAB_KEYS.map((key) =>
-				h("button", { key, className: tab === key ? "is-active" : "", onClick: () => setTab(key) }, t("tab." + key)))),
+				h("button", { type: "button", key, className: tab === key ? "is-active" : "", onClick: () => setTab(key) }, t("tab." + key)))),
 			view === null && error === "" ? h("div", { className: "dmi-empty" }, "…") :
 			view === null ? null : TabBody(tab, tabProps)));
 }
@@ -1449,7 +1596,7 @@ function MyInfoIcon(props) {
 		h("path", { d: "M5 19.4c1-3.6 3.8-5.4 7-5.4s6 1.8 7 5.4", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" }));
 }
 
-/** iOS 设置风格的域图形（白色 SF Symbols 风，画在渐变圆角方块里）。 */
+/** 域图形（24 网格、currentColor；画在卡片图标的浅色底上）。 */
 const CARD_ICONS = {
 	identity: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
 		h("circle", { cx: 12, cy: 8, r: 3.5, fill: "currentColor" }),
@@ -1481,12 +1628,12 @@ const CARD_ICONS = {
 		h("path", { d: "M14.8 9.4h3.6M14.8 12.8h3.6", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" })),
 };
 
-/** 渐变圆角方块图标（iOS 应用心智）。 */
+/** 域图标：平面浅色底 + 品牌色笔画（颜色由 .dmi-cardnav-ico 的 token 决定）。 */
 function CardIcon(props) {
 	const domain = props.domain || "identity";
 	const size = props.size || 22;
 	const icon = CARD_ICONS[domain] || CARD_ICONS.identity;
-	return h("span", { className: "dmi-cardnav-ico dmi-ico-" + domain, "aria-hidden": true },
+	return h("span", { className: "dmi-cardnav-ico", "aria-hidden": true },
 		icon(size)); // 直接调用工厂拿元素；经 h() 传函数会被当组件、props 对象会变成 width
 }
 
@@ -1564,7 +1711,7 @@ function DomainCard(props) {
 	const statNode = live
 		? h("span", { style: { fontVariantNumeric: "tabular-nums" } },
 			fmtMoney(live.grand),
-			h("span", { style: { color: meta && meta.live ? "var(--dmi-green)" : "var(--dmi-text-3)", fontSize: 10, marginLeft: 5 }, title: meta && meta.live ? t("q.live") : t("q.stale") }, "●"))
+			h("span", { className: "dmi-live-dot" + (meta && meta.live ? " is-live" : ""), role: "img", title: meta && meta.live ? t("q.live") : t("q.stale"), "aria-label": meta && meta.live ? t("q.live") : t("q.stale") }))
 		: sum.stat;
 	return h("button", { type: "button", className: "dmi-cardnav", onClick: props.onOpen,
 			"aria-label": t("tab." + props.domain) },
@@ -1573,7 +1720,7 @@ function DomainCard(props) {
 			h("span", { className: "dmi-cardnav-title" }, t("tab." + props.domain)),
 			h("span", { className: "dmi-cardnav-stat" + (sum.empty && !live ? " is-empty" : "") }, statNode),
 			h("span", { className: "dmi-cardnav-sub" }, sum.sub)),
-		h("span", { className: "dmi-cardnav-chev", "aria-hidden": true }, "›"));
+		h("span", { className: "dmi-cardnav-chev", "aria-hidden": true }, INLINE_ICONS.chevronRight(16)));
 }
 
 /** 打开右栏停靠 tab：宿主暂无稳定公开 API，按已知路径依次尝试，全败返回 false。 */
@@ -1617,7 +1764,7 @@ function MyInfoPanel(props, ctx) {
 		inDetail
 			? h("div", { className: "dmi-detail-head" },
 				h("button", { type: "button", className: "dmi-back", onClick: () => setPage(null), "aria-label": t("panel.title") },
-					h("span", { style: { fontSize: 15, lineHeight: 1, marginRight: 2 }, "aria-hidden": true }, "‹"), t("panel.title")),
+					h("span", { style: { display: "inline-flex", marginRight: 2 }, "aria-hidden": true }, INLINE_ICONS.chevronLeft(14)), t("panel.title")),
 				h("h2", { className: "dmi-detail-title" }, t("tab." + page)),
 				h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh")),
 				h(ThemeToggle, { ctx }))
@@ -1647,7 +1794,33 @@ function MyInfoPanel(props, ctx) {
 				h(DomainCard, { key, domain: key, view, onOpen: () => setPage(key) })))))
 }
 
-/** 资产速览浮窗（shell.overlay）：右下角胶囊 ↔ 毛玻璃速览卡。 */
+/** 浮窗资产行图标：与 CARD_ICONS / INLINE_ICONS 同一族（24 网格、fill:none、currentColor、圆头笔触、线宽 2）。 */
+const OV_ICONS = {
+	// 银行：带山花的立面 + 两根柱子 + 台基。
+	bank: (size) => InlineIcon(size, [
+		h("path", { d: "M3.4 9.2 12 4.4l8.6 4.8", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round", strokeLinejoin: "round" }),
+		h("path", { d: "M5.2 9.4v8.2M9.7 9.4v8.2M14.3 9.4v8.2M18.8 9.4v8.2", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round" }),
+		h("path", { d: "M3.4 17.6h17.2M3.4 20.6h17.2", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round" }),
+	]),
+	// 支付软件：钱包。
+	pay: (size) => InlineIcon(size, [
+		h("rect", { x: 3.2, y: 6, width: 17.6, height: 13, rx: 3, stroke: "currentColor", strokeWidth: INLINE_STROKE }),
+		h("path", { d: "M3.2 9.6h17.6", stroke: "currentColor", strokeWidth: INLINE_STROKE }),
+		h("path", { d: "M15.4 14.8h2.4", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round" }),
+	]),
+	// 股票账户余额：折线走势。
+	stock: (size) => InlineIcon(size, [
+		h("path", { d: "M3.6 16.6 9 11l3.6 3.6 7.8-7.8", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round", strokeLinejoin: "round" }),
+		h("path", { d: "M15.2 6.8h5.2V12", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinecap: "round", strokeLinejoin: "round" }),
+	]),
+	// 持仓市值：宝石（钻石切面）。
+	holdings: (size) => InlineIcon(size, [
+		h("path", { d: "M7 4.4h10l3.6 5.2L12 20.4 3.4 9.6 7 4.4Z", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinejoin: "round" }),
+		h("path", { d: "M3.4 9.6h17.2M8.6 4.4 12 9.6l3.4-5.2M12 9.6v10.8", stroke: "currentColor", strokeWidth: INLINE_STROKE, strokeLinejoin: "round" }),
+	]),
+};
+
+/** 资产速览浮窗（shell.overlay）：右下角胶囊 ↔ 速览卡。 */
 function AssetOverlay(props, ctx) {
 	const { view, busy, load } = useMyInfoData();
 	useThemeTick();
@@ -1685,31 +1858,31 @@ function AssetOverlay(props, ctx) {
 	if (dockOpen) return null;
 	if (!expanded) {
 		return h("div", { className: "dmi-scope dmi-ov" + themeClass },
-			h("div", {
-				className: "dmi-ov-pill", title: t("ov.title"),
+			h("button", { type: "button",
+				className: "dmi-ov-pill", title: t("ov.title"), "aria-label": t("ov.title"),
 				onClick: () => { if (hasData) setExpanded(true); else openPanel(); },
 			},
-				h("span", { className: "dmi-ov-dot" }),
+				h("span", { className: "dmi-ov-dot", "aria-hidden": true }),
 				hasData && cny ? h("b", { style: liveOv ? { fontVariantNumeric: "tabular-nums" } : undefined }, fmtMoney(liveOv ? liveOv.grand : cny.grand)) : h("span", null, t("ov.empty"))));
 	}
 	const rows = cny ? [
-		["🏦", t("stat.bank"), cny.bank],
-		["💚", t("stat.pay"), cny.pay],
-		["📈", t("stat.stock"), cny.stock],
-		["💎", t("stat.holdings"), liveOv ? liveOv.holdingsValue : cny.holdings],
+		[OV_ICONS.bank, t("stat.bank"), cny.bank],
+		[OV_ICONS.pay, t("stat.pay"), cny.pay],
+		[OV_ICONS.stock, t("stat.stock"), cny.stock],
+		[OV_ICONS.holdings, t("stat.holdings"), liveOv ? liveOv.holdingsValue : cny.holdings],
 	] : [];
 	return h("div", { className: "dmi-scope dmi-ov" + themeClass },
 		h("div", { className: "dmi-ov-card" },
 			h("div", { className: "dmi-ov-head" },
 				h("span", { className: "dmi-ov-title" }, t("ov.title")),
 				h("span", { style: { display: "inline-flex" } }, h(ThemeToggle, { ctx })),
-				h("button", { className: "dmi-ov-x", title: t("action.cancel"), onClick: () => setExpanded(false) }, "✕")),
+				h("button", { type: "button", className: "dmi-ov-x", title: t("ov.close"), "aria-label": t("ov.close"), onClick: () => setExpanded(false) }, INLINE_ICONS.close(12))),
 			h("div", { className: "dmi-ov-hero" },
 				h("b", { style: liveOv ? { fontVariantNumeric: "tabular-nums" } : undefined }, cny ? fmtMoney(liveOv ? liveOv.grand : cny.grand) : t("misc.none")),
 				h("span", null, t("stat.grand") + (liveOv ? " · " + t("q.live") : "") + (view && view.meta && view.meta.updatedAt ? " · " + t("ov.updated") + " " + String(view.meta.updatedAt).replace("T", " ").slice(11, 19) : ""))),
 			h("div", { className: "dmi-ov-rows" }, rows.map(([ico, label, val]) =>
 				h("div", { key: label, className: "dmi-ov-row" },
-					h("span", { className: "dmi-ov-row-ico" }, ico),
+					h("span", { className: "dmi-ov-row-ico", "aria-hidden": true }, ico(16)),
 					h("span", { className: "dmi-ov-row-label" }, label),
 					h("span", { className: "dmi-ov-row-val" }, fmtMoney(val))))),
 			h("div", { className: "dmi-ov-foot" },
@@ -1743,7 +1916,7 @@ function MyInfoDock(props, ctx) {
 		h("div", { className: "dmi-head" },
 			inDetail
 				? h("button", { type: "button", className: "dmi-back", onClick: () => setPage(null), "aria-label": t("panel.title") },
-					h("span", { style: { fontSize: 15, lineHeight: 1, marginRight: 2 }, "aria-hidden": true }, "‹"), t("panel.title"))
+					h("span", { style: { display: "inline-flex", marginRight: 2 }, "aria-hidden": true }, INLINE_ICONS.chevronLeft(14)), t("panel.title"))
 				: h("h3", { style: { margin: 0, fontSize: 16 } }, t("dock.title")),
 			h("div", { style: { marginLeft: "auto", display: "flex", gap: 6 } },
 				h(ThemeToggle, { ctx }),
@@ -1752,7 +1925,7 @@ function MyInfoDock(props, ctx) {
 		view === null && error === "" ? h("div", { className: "dmi-empty" }, "…") :
 		view === null ? null :
 		inDetail ? h("div", { className: "dmi-detail-body", style: { display: "flex", flexDirection: "column", gap: 12 } },
-			h("div", { style: { fontSize: 19, fontWeight: 750, letterSpacing: "-.5px" } }, t("tab." + page)),
+			h("div", { style: { fontSize: 19, fontWeight: 700 } }, t("tab." + page)),
 			TabBody(page, { view, post, busy, load }),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { size: "sm", variant: "primary", onClick: openFull }, t("ov.open"))))
@@ -1765,7 +1938,7 @@ function MyInfoDock(props, ctx) {
 }
 
 // ---------------------------------------------------------------------------
-// 插件装配：设置页区块 + 中央面板 + 侧栏图标 + 资产速览浮窗
+// 插件装配：设置页区块 + 中央面板 + 侧栏图标 + 资产速览浮窗（默认关闭）
 // ---------------------------------------------------------------------------
 
 function apply(ctx) {
@@ -1806,11 +1979,17 @@ function apply(ctx) {
 		order: 20,
 		label: () => t("panel.title"),
 	}, MyInfoIcon));
-	// 右下角资产速览浮窗。
-	ctx.slots.inject("shell.overlay", () => ctx.slots.register({
-		name: "shell.overlay",
-		id: "dsh-myinfo-overlay",
-	}, (props) => AssetOverlay(props, ctx)));
+	// 右下角资产速览浮窗：默认关闭。只有用户在「个人信息」设置里打开开关才注册 shell.overlay；
+	// 关闭即注销 slot——浮窗组件不挂载，它的 400ms 停靠栏轮询、60s 刷新、行情订阅与数据加载一概不存在。
+	ctx.effect(() => {
+		const sync = () => syncOverlaySlot(ctx);
+		overlayListeners.add(sync);
+		sync();
+		return () => {
+			overlayListeners.delete(sync);
+			disposeOverlaySlot();
+		};
+	});
 	// 右侧停靠面板：sidebarRightTabs 是「可选」服务（headless 等组合里没有）。
 	// 必须用 ctx.inject 等它出现，不能读 ctx.sidebarRightTabs：cordis 的属性访问
 	// 要求服务写进 inject 列表，否则抛 `cannot get property "sidebarRightTabs"

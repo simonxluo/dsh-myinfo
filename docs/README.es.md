@@ -6,7 +6,7 @@
 
 **Un dossier personal de carácter local para [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — quién soy, qué he hecho, quién me rodea, qué he entendido y qué poseo.**
 
-[![version](https://img.shields.io/badge/version-0.13.1-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.14.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -39,7 +39,7 @@
 
 ## Un origen de datos, cinco superficies
 
-Todas las superficies leen y escriben un mismo dossier JSON (por defecto `$DSH_HOME/integrations/dsh-myinfo/data.json`, permisos 0600; configura `dataFile` para reubicarlo — p. ej. en un montaje agentfs/JuiceFS, que sincroniza los datos en bruto con la nube):
+Todas las superficies leen y escriben un mismo dossier JSON (por defecto `$DSH_HOME/integrations/dsh-myinfo/data.json`, permisos 0600; configura `dataFile` para reubicarlo — p. ej. en un montaje JuiceFS, que sincroniza los datos en bruto con la nube):
 
 - **Herramientas del agente** — `personal_identity` / `personal_career` / `personal_relations` / `personal_reflections` / `personal_assets`; registra y consulta directamente desde el chat
 - **`personal_context`** — una sola llamada devuelve el resumen completo del contexto personal (identidad, empleo actual, relaciones clave, última reflexión, totales de activos con principales posiciones), para que el agente capte tu fondo en tiempo real durante la conversación

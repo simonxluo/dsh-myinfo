@@ -20,7 +20,7 @@ export const Config = Schema.object({
 	dataFile: Schema.string().default('').description(
 		'Absolute path of the dossier data file. Empty keeps the default '
 		+ '$DSH_HOME/integrations/dsh-myinfo/data.json; point it at a synced directory '
-		+ '(e.g. an agentfs/JuiceFS mount) so the raw data syncs to cloud storage.'
+		+ '(e.g. a JuiceFS/NAS mount) so the raw data syncs to cloud storage.'
 	).volatile(),
 	liveQuotes: Schema.boolean().default(true).description(
 		'Poll Tencent free quotes every 3s during market hours to drive the live '

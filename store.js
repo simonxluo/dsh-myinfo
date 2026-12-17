@@ -36,7 +36,7 @@ function legacyDataFile() {
 	const home = process.env.DSH_HOME ?? join(homedir(), '.dsh');
 	return join(home, 'integrations', 'dsh-myinfo', 'data.json');
 }
-/** 数据文件解析：显式 env 覆盖（测试/CLI）> 插件配置（如 agentfs/JuiceFS 同步目录）> 默认 $DSH_HOME。 */
+/** 数据文件解析：显式 env 覆盖（测试/CLI）> 插件配置（如 JuiceFS 同步目录）> 默认 $DSH_HOME。 */
 export function dataFile() {
 	if (process.env.DSH_MYINFO_DATA) return process.env.DSH_MYINFO_DATA;
 	if (configuredDataFile) return configuredDataFile;

@@ -176,9 +176,9 @@ if (!sText.includes('张三') || !sText.includes('个人档案搜索')) {
 }
 
 // --- v0.8.0 dataFile 配置 + 迁移 ---
-const cfgFile = join(dir, 'agentfs-like', 'dsh-myinfo', 'data.json');
+const cfgFile = join(dir, 'sync-mount-like', 'dsh-myinfo', 'data.json');
 store.setDataFile(cfgFile);
-if (!store.dataFile().includes('agentfs-like')) throw new Error('configured dataFile should win over default');
+if (!store.dataFile().includes('sync-mount-like')) throw new Error('configured dataFile should win over default');
 await identity.execute({ action: 'patch', patch: { name: '李配置' } });
 equal(JSON.parse(readFileSync(cfgFile, 'utf8')).identity.name, '李配置', 'write lands in configured file');
 equal(store.migrateToConfiguredFile(), false, 'migration is a no-op when target exists');
