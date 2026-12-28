@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "title": {
+    "en": "MyInfo",
+    "zh": "个人信息 · 项目索引"
+  },
+  "plugins": [
+    {
+      "name": "dsh-myinfo",
+      "author": "simonxluo",
+      "homepage": "https://github.com/simonxluo/dsh-myinfo",
+      "repository": {
+        "url": "https://github.com/simonxluo/dsh-myinfo"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+CiAgPCEtLSBkc2gtbXlpbmZvIOWOn+WIm+Wbvuagh++8muaho+ahiOWNoSArIOS6uuW9oiArIOi1hOS6p+absue6vyAtLT4KICA8cmVjdCB4PSIxMCIgeT0iMTYiIHdpZHRoPSI3NiIgaGVpZ2h0PSI2NCIgcng9IjEwIiBmaWxsPSIjM2I4MmY2IiBmaWxsLW9wYWNpdHk9IjAuMTQiIHN0cm9rZT0iIzNiODJmNiIgc3Ryb2tlLXdpZHRoPSI0Ii8+CiAgPGNpcmNsZSBjeD0iMzQiIGN5PSI0MCIgcj0iOSIgZmlsbD0iIzNiODJmNiIvPgogIDxwYXRoIGQ9Ik0yMCA2NmMwLTkgNi0xNCAxNC0xNHMxNCA1IDE0IDE0IiBmaWxsPSJub25lIiBzdHJva2U9IiMzYjgyZjYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGxpbmUgeDE9IjU2IiB5MT0iMzQiIHgyPSI3OCIgeTI9IjM0IiBzdHJva2U9IiM5M2M1ZmQiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGxpbmUgeDE9IjU2IiB5MT0iNDYiIHgyPSI3MiIgeTI9IjQ2IiBzdHJva2U9IiM5M2M1ZmQiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBvbHlsaW5lIHBvaW50cz0iNTYsNjYgNjMsNTggNjksNjMgNzgsNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE2YTM0YSIgc3Ryb2tlLXdpZHRoPSI0LjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K",
+      "title": {
+        "zh": "个人信息",
+        "en": "Personal Info",
+        "ja": "個人情報",
+        "es": "Información personal"
+      },
+      "description": {
+        "zh": "个人信息档案：记录基本信息、工作经历（含薪资）、人际关系、人生感悟、人生事项、画像和资产台账，并供 agent 工具读写。入口有主面板、右侧停靠页和设置里的「个人信息」区块；资产浮窗默认关闭，可在设置里打开。数据只存在本机。",
+        "en": "Personal profile: identity, career with salary, relationships, reflections, life matters, portrait, and an asset ledger, shared with the agent tools. Find it in the main panel, the right-dock tab, and the Personal Info section in Settings; the floating asset overlay is off by default and can be turned on in Settings. Data stays on this machine.",
+        "ja": "パーソナルプロフィール：基本情報、職歴（給与を含む）、人間関係、ふりかえり、ライフイベント（人生事項）、ポートレート、資産台帳を記録し、agent ツールと共有します。メインパネル、右ドックのタブ、設定内の「個人情報」セクションから開けます。資産のフローティング表示は初期状態でオフで、設定からオンにできます。データはこの端末内にのみ保存されます。",
+        "es": "Perfil personal: identidad, trayectoria con salario, relaciones, reflexiones, asuntos de vida, retrato y libro de activos, compartido con las herramientas de agente. Se encuentra en el panel principal, en la pestaña del acople derecho y en la sección de información personal de los ajustes; el overlay flotante de activos está desactivado de forma predeterminada y se puede activar en los ajustes. Los datos se guardan solo en este equipo."
+      },
+      "versions": [
+        {
+          "version": "0.15.0",
+          "publishTimestamp": 1798441729,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/simonxluo/dsh-myinfo",
+            "commit": "572b57d46ff7cac13845c3abb1f394e9cfbc0c82"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.1"
+          }
+        },
+        {
+          "version": "0.14.0",
+          "publishTimestamp": 1797524820,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/simonxluo/dsh-myinfo",
+            "commit": "609dec679b71fe20649a45a43e45e7f34d71c822"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}
