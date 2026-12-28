@@ -6,7 +6,7 @@
 
 **A local-first personal dossier for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — who I am, what I've done, who's around me, what I've figured out, and what I own.**
 
-[![version](https://img.shields.io/badge/version-0.14.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.15.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -52,14 +52,15 @@ Everything reads and writes one JSON dossier (default `$DSH_HOME/integrations/ds
 - **Settings section** — DSH settings → Personal Info, sharing the same five-domain forms
 - **Appearance** — the 🌗 → ☀️ → 🌙 three-state switch (follow app → light → dark) on every surface; manual states override the host theme with literal tokens and really take effect, and the third click returns to follow-app
 
+## Reading long records
+
+Open a card to read the full text in the main panel, right dock or settings. Notes preserve newlines on save. The matters card shows the open count and a pending stage. Older notes saved as a single line remain unchanged.
+
+Use `personal_search` with `categories` to find writing material in `reflections`, ongoing plans in `matters`, or work experience in `career`. Portrait sections require an explicit `profile` category. Use `action: "get"` with the matching `id` on the corresponding tool to read just that entry. Existing broad list calls are unchanged. Personal data is not exported to Room.
+
 ## Install
 
-```sh
-# add by package name on the web / desktop plugin page:
-dsh-myinfo
-# or from the CLI:
-dsh plugin --profile web add dsh-myinfo
-```
+Add the [project index](https://raw.githubusercontent.com/simonxluo/dsh-myinfo/main/market/index.json) in DSH plugin discovery and select **dsh-myinfo**. Verify the repository and pinned Git revision before installing. The [community index](https://dshopen.org/zh/plugins/dsh-myinfo/) may show an older reviewed version.
 
 ## Privacy
 

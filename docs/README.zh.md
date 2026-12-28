@@ -6,7 +6,7 @@
 
 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 本机个人信息档案插件——我是谁、我做过什么、我身边有谁、我想通了什么、我有多少资产。**
 
-[![version](https://img.shields.io/badge/version-0.14.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.15.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -50,14 +50,15 @@
 - **设置面板**：DSH 设置 → 「个人信息」，与主面板共用的五域表单
 - **外观三态开关**：各表面的 🌗 → ☀️ → 🌙（跟随应用 → 浅色 → 深色）；手动档用字面量真实覆盖宿主主题，再点一下回到跟随应用
 
+## 阅读和查找
+
+主面板、右侧栏和设置页都支持展开长文。新保存的备注保留换行，旧数据原样保留。人生事项卡显示进行中的数量和下一阶段。
+
+让助手先用 `personal_search` 限定类别。生活计划查 `matters`，工作经历查 `career`，写作素材查 `reflections`，画像偏好需明确指定 `profile`。再用对应工具的 `get` 和命中的 `id` 读取单条原文。原有宽范围查询保留，不自动将个人档案交给 Room。
+
 ## 安装
 
-```sh
-# 网页端 / 桌面端插件页添加包名：
-dsh-myinfo
-# 或命令行：
-dsh plugin --profile web add dsh-myinfo
-```
+在 DSH 插件发现页添加[项目索引](https://raw.githubusercontent.com/simonxluo/dsh-myinfo/main/market/index.json)，选择「个人信息」，核对来源与固定提交后安装。[社区市场](https://dshopen.org/zh/plugins/dsh-myinfo/)可能还在展示上次审核的版本。
 
 ## 隐私
 

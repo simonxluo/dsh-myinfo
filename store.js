@@ -237,7 +237,8 @@ function line(value, { max = 200, required = false, label = 'value' } = {}) {
 
 /** 多行文本：去控制字符（保留换行）、限长。 */
 function text(value, { max = 20000, required = false, label = 'value' } = {}) {
-	const out = String(value ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
+	if (value != null && typeof value !== 'string') throw new StoreError(`${label} 需是字符串`);
+	const out = String(value ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim();
 	if (required && out.length === 0) throw new StoreError(`${label} 不能为空`);
 	if (out.length > max) throw new StoreError(`${label} 超过 ${max} 字符`);
 	return out;
@@ -309,7 +310,8 @@ export function identityPatch(patch) {
 	for (const [key, value] of Object.entries(patch)) {
 		if (!IDENTITY_KEYS.includes(key)) continue;
 		if (key === 'birthDate') out[key] = ymd(value, { label: 'birthDate' });
-		else out[key] = line(value, { max: key === 'notes' ? 2000 : 120, label: key });
+		else if (key === 'notes') out[key] = text(value, { max: 2000, label: key });
+		else out[key] = line(value, { max: 120, label: key });
 	}
 	return out;
 }
@@ -334,7 +336,7 @@ export function careerEntry(input) {
 			amount: money(salaryIn.amount, { label: 'salary.amount' }),
 			currency: line(salaryIn.currency, { max: 8, label: 'salary.currency' }) || 'CNY',
 			period,
-			notes: line(salaryIn.notes, { max: 500, label: 'salary.notes' }),
+			notes: text(salaryIn.notes, { max: 500, label: 'salary.notes' }),
 		},
 	};
 }
@@ -399,7 +401,7 @@ export function matterEntry(input) {
 		end,
 		status,
 		stages: stageList(input.stages),
-		notes: line(input.notes, { max: 2000, label: 'notes' }),
+		notes: text(input.notes, { max: 2000, label: 'notes' }),
 		tags: tags(input.tags),
 	};
 }
@@ -422,7 +424,7 @@ export function attachmentEntry(input) {
 		size,
 		file,
 		sha256: /^[0-9a-f]{64}$/i.test(String(input.sha256 ?? '')) ? String(input.sha256).toLowerCase() : '',
-		note: line(input.note, { max: 500, label: 'note' }),
+		note: text(input.note, { max: 500, label: 'note' }),
 	};
 }
 
@@ -439,7 +441,7 @@ export function accountEntry(input) {
 		mask: line(input.mask, { max: 32, label: 'mask' }),
 		balance,
 		currency: line(input.currency, { max: 8, label: 'currency' }) || 'CNY',
-		notes: line(input.notes, { max: 500, label: 'notes' }),
+		notes: text(input.notes, { max: 500, label: 'notes' }),
 	};
 }
 
@@ -459,7 +461,7 @@ export function holdingEntry(input) {
 		costPrice: money(input.costPrice, { label: 'costPrice' }),
 		price: money(input.price, { label: 'price' }),
 		openDate: openDate === '' ? null : openDate,
-		notes: line(input.notes, { max: 300, label: 'notes' }),
+		notes: text(input.notes, { max: 300, label: 'notes' }),
 	};
 }
 

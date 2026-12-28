@@ -49,7 +49,7 @@ const UI = {
 zh: {
 	"nav.title": "个人信息",
 	"title": "个人信息档案",
-	"subtitle": "基本资料、工作经历、人际关系、人生感悟与资产台账；与 agent 工具共用同一份数据。",
+	"subtitle": "记录经历、灵感和计划，供助手按需查阅。",
 	"tab.identity": "基本信息",
 	"tab.career": "工作经历",
 	"tab.relations": "人际关系",
@@ -70,7 +70,7 @@ zh: {
 	"gallery.confirmDel": "删除这张图片？",
 	"action.save": "保存",
 	"action.cancel": "取消",
-	"action.edit": "编辑",
+	"action.edit": "编辑", "action.expand": "展开全文", "action.collapse": "收起", "f.salaryNotes": "薪资备注",
 	"action.delete": "删除",
 	"action.add": "新增",
 	"action.refresh": "刷新",
@@ -162,7 +162,7 @@ en: {
 	"gallery.del": "Delete",
 	"gallery.close": "Close image",
 	"gallery.confirmDel": "Delete this image?",
-	"action.save": "Save", "action.cancel": "Cancel", "action.edit": "Edit", "action.delete": "Delete",
+	"action.save": "Save", "action.cancel": "Cancel", "action.edit": "Edit", "action.expand": "Read more", "action.collapse": "Show less", "f.salaryNotes": "Salary notes", "action.delete": "Delete",
 	"action.add": "Add", "action.refresh": "Refresh",
 	"action.addCareer": "Add position", "action.addRelation": "Add person", "action.addReflection": "Add reflection",
 	"action.addMatter": "Add matter",
@@ -400,7 +400,7 @@ const STYLE_CSS = ""
 // 开关型按钮（role="switch"）：开 = 品牌色浅底，与 dmi-chip--money 同一套色；状态另有 aria-checked 与文字。
 + ".dmi-btn[aria-checked='true']{background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);color:var(--dmi-accent)}"
 + ".dmi-btn[aria-checked='true']:hover:not(:disabled){background:color-mix(in srgb,var(--dmi-accent) 18%,transparent)}"
-+ ".dmi-seg{display:inline-flex;background:var(--dmi-fill);border-radius:10px;padding:2px;gap:2px}"
++ ".dmi-seg{display:inline-flex;flex-wrap:wrap;background:var(--dmi-fill);border-radius:10px;padding:2px;gap:2px}"
 + ".dmi-seg button{border:none;background:transparent;padding:5px 14px;border-radius:8px;font:inherit;font-size:13px;color:var(--dmi-text-2);cursor:pointer;transition:color .16s var(--dmi-ease),background-color .16s var(--dmi-ease);white-space:nowrap}"
 + ".dmi-seg button:hover{color:var(--dmi-text)}"
 + ".dmi-seg button:active{background:var(--dmi-fill-2)}"
@@ -416,15 +416,25 @@ const STYLE_CSS = ""
 + ".dmi-head h3{margin:0;font-size:20px;font-weight:700}"
 + ".dmi-sub{opacity:.65;font-size:12px}"
 + ".dmi-updated{margin-left:auto;color:var(--dmi-text-3);font-size:11px}"
-+ ".dmi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}"
++ ".dmi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:12px}"
 + ".dmi-card{border:1px solid var(--dmi-sep);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm)}"
-+ ".dmi-card-head{display:flex;align-items:center;gap:8px}"
-+ ".dmi-card-title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
++ ".dmi-card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}"
++ ".dmi-card-title{font-weight:600;flex:1 1 9em;min-width:0;white-space:pre-wrap;line-height:1.55}"
++ ".dmi-scope,.dmi-root,.dmi-card,.dmi-kv,.dmi-cardnav,.dmi-form{min-width:0;overflow-wrap:anywhere}"
++ ".dmi-page>.dmi-detail-body,.dmi-page>.dmi-detail-head,.dmi-page>.dmi-page-head{width:100%;flex:none}"
++ ".dmi-card-head>.dmi-kv{max-width:100%}"
++ ".dmi-prose{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;color:var(--dmi-text);text-align:start;tab-size:4}"
++ ".dmi-prose.is-folded,.dmi-cardnav-stat,.dmi-cardnav-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--dmi-lines,4);overflow:hidden}"
++ ".dmi-read{display:block;border:0;background:transparent;color:var(--dmi-accent);padding:5px 0;cursor:pointer;font:inherit;font-size:13px;font-weight:550}"
++ ".dmi-table-scroll{min-width:0;max-width:100%;overflow-x:auto;overflow-wrap:normal}"
++ ".dmi-table-scroll table{min-width:max-content}"
++ ".dmi-table .dmi-prose{width:min(28em,60vw);font-size:13px}"
++ ".dmi-stage{display:flex;align-items:baseline;gap:8px;overflow-wrap:anywhere}.dmi-stage input{flex:none}"
 + ".dmi-kv{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--dmi-text-2)}"
 + ".dmi-muted{color:var(--dmi-text-3)}"
 + ".dmi-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}"
 + ".dmi-form{border:1px solid var(--dmi-sep);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm)}"
-+ ".dmi-fieldrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:12px}"
++ ".dmi-fieldrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,214px),1fr));gap:12px}"
 + ".dmi-field{display:flex;flex-direction:column;gap:5px;min-width:0}"
 + ".dmi-field>span{font-size:12px;color:var(--dmi-text-2)}"
 + ".dmi-field-wide{grid-column:1 / -1}"
@@ -432,11 +442,11 @@ const STYLE_CSS = ""
 + ".dmi-error{border:none;background:color-mix(in srgb,var(--dmi-red) 10%,transparent);color:var(--dmi-red);border-radius:12px;padding:9px 14px;white-space:pre-wrap;font-size:13px}"
 + ".dmi-timeline-year{font-weight:700;margin:14px 0 6px;font-size:15px}"
 // —— 芯片与统计 ——
-+ ".dmi-chip{display:inline-flex;align-items:center;padding:2px 11px;border-radius:999px;font-size:12px;white-space:nowrap;background:var(--dmi-fill);color:var(--dmi-text-2);border:none;font-weight:500}"
++ ".dmi-chip{display:inline-flex;align-items:center;padding:2px 11px;border-radius:999px;font-size:12px;max-width:100%;white-space:normal;background:var(--dmi-fill);color:var(--dmi-text-2);border:none;font-weight:500}"
 + ".dmi-chip--ok{background:color-mix(in srgb,var(--dmi-green) 12%,transparent);color:var(--dmi-green)}"
 + ".dmi-chip--money{background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);color:var(--dmi-accent);font-variant-numeric:tabular-nums}"
 + ".dmi-chip--warn{background:color-mix(in srgb,var(--dmi-orange) 12%,transparent);color:var(--dmi-orange)}"
-+ ".dmi-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:12px}"
++ ".dmi-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr));gap:12px}"
 + ".dmi-stat{border:1px solid var(--dmi-sep);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;background:var(--dmi-bg-elev);box-shadow:var(--dmi-shadow-sm)}"
 + ".dmi-stat b{font-size:17px;font-variant-numeric:tabular-nums}"
 + ".dmi-stat span{font-size:11px;color:var(--dmi-text-3)}"
@@ -447,7 +457,7 @@ const STYLE_CSS = ""
 + ".dmi-table th{font-size:11px;color:var(--dmi-text-3);font-weight:500;text-transform:none}"
 + ".dmi-section-title{font-weight:600;margin:10px 0 4px;font-size:14px}"
 // —— 主面板（main keyed slot）页面 ——
-+ ".dmi-page{height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:28px 32px 40px;scrollbar-width:thin}"
++ ".dmi-page{container-type:inline-size;height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:28px 32px 40px;scrollbar-width:thin}"
 + ".dmi-page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:18px}"
 + ".dmi-page-title{font-size:28px;font-weight:700;margin:0}"
 + ".dmi-page-sub{color:var(--dmi-text-2);font-size:13px;margin-top:4px}"
@@ -495,15 +505,16 @@ const STYLE_CSS = ""
 + ".dmi-cardnav-ico{width:38px;height:38px;border-radius:10px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dmi-accent);background:color-mix(in srgb,var(--dmi-accent) 12%,transparent);margin-bottom:8px}"
 + ".dmi-cardnav-body{min-width:0;width:100%;display:flex;flex-direction:column;gap:3px}"
 + ".dmi-cardnav-title{font-size:12.5px;font-weight:600;color:var(--dmi-text-2)}"
-+ ".dmi-cardnav-stat{font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
++ ".dmi-cardnav-stat{font-size:17px;font-weight:700;white-space:normal;overflow-wrap:anywhere;--dmi-lines:2;max-width:100%}"
 + ".dmi-cardnav-stat.is-empty{color:var(--dmi-text-3);font-weight:500;font-size:14px}"
-+ ".dmi-cardnav-sub{font-size:12px;color:var(--dmi-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}"
++ ".dmi-cardnav-sub{font-size:12px;color:var(--dmi-text-3);white-space:normal;overflow-wrap:anywhere;--dmi-lines:2;max-width:100%}"
 + ".dmi-cardnav-chev{position:absolute;top:50%;right:15px;transform:translateY(-50%);color:var(--dmi-text-3);display:inline-flex}"
 + ".dmi-detail-head{display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap;animation:dmi-detail-in .26s var(--dmi-ease)}"
 + ".dmi-back{display:inline-flex;align-items:center;gap:3px;padding:6px 13px 6px 9px;border-radius:999px;border:none;background:var(--dmi-fill);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
 + ".dmi-back:hover{background:var(--dmi-fill-2)}"
 + ".dmi-back:active{transform:scale(.96)}"
-+ ".dmi-detail-title{font-size:27px;font-weight:700;flex:1;min-width:0;margin:0}"
++ ".dmi-detail-title{font-size:27px;font-weight:700;flex:1 0 auto;min-width:0;max-width:100%;margin:0}"
++ "@container (max-width:400px){.dmi-detail-title{order:1;flex-basis:100%;font-size:22px}.dmi-detail-head .dmi-back{margin-right:auto}}"
 + ".dmi-detail-body{animation:dmi-detail-in .3s var(--dmi-ease)}"
 + "@keyframes dmi-detail-in{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}"
 // —— 右栏停靠：与主面板同款的域卡片网格（窄列单列堆叠）——
@@ -524,7 +535,7 @@ const STYLE_CSS = ""
 // 灯箱：盖在整页内容上的中性深色遮罩（artwork），大图不带光晕。
 + ".dmi-lightbox{position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:32px;border:none}"
 + ".dmi-lightbox img{max-width:92vw;max-height:88vh;border-radius:10px}"
-+ ".dmi-lightbox-cap{position:fixed;left:0;right:0;bottom:18px;text-align:center;color:var(--dmi-on-dark);font-size:12px;pointer-events:none}"
++ ".dmi-lightbox-cap{white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto;position:fixed;left:0;right:0;bottom:18px;text-align:center;color:var(--dmi-on-dark);font-size:12px}"
 // —— 资产卡上的行情状态点：CSS 圆点（不是字符），颜色取状态 token ——
 + ".dmi-live-dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;margin-left:5px;vertical-align:middle;background:var(--dsw-alias-state-idle-primary,var(--dmi-text-3))}"
 + ".dmi-live-dot.is-live{background:var(--dmi-green)}"
@@ -798,7 +809,7 @@ function useMyInfoData() {
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const alive = useRef(true);
-	useEffect(() => () => { alive.current = false; }, []);
+	useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 	const load = useCallback(async () => {
 		setBusy(true);
 		try {
@@ -817,6 +828,7 @@ function useMyInfoData() {
 		try {
 			await api(action, payload);
 			await load();
+			return true;
 		} catch (err) {
 			if (alive.current) setError(t("error.save") + String(err && err.message ? err.message : err));
 		} finally {
@@ -829,6 +841,36 @@ function useMyInfoData() {
 // ---------------------------------------------------------------------------
 // 小组件
 // ---------------------------------------------------------------------------
+
+// Measure the actual line clamp, including changes in dock width. Only
+// render an action for clipped text. The full string stays a React text node.
+function ReadableText({ text }) {
+	const [open, setOpen] = useState(false);
+	const [clipped, setClipped] = useState(false);
+	const ref = useRef(null);
+	React.useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el || open) return;
+		const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+		measure();
+		if (typeof ResizeObserver === "undefined") {
+			window.addEventListener("resize", measure);
+			return () => window.removeEventListener("resize", measure);
+		}
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [text, open]);
+	return h("div", null,
+		h("div", { ref, className: "dmi-prose" + (open ? "" : " is-folded") }, text),
+		(open || clipped) ? h("button", {
+			type: "button", className: "dmi-read", "aria-expanded": open,
+			onClick: () => {
+				if (open && ref.current.getBoundingClientRect().top < 0) ref.current.scrollIntoView({ block: "start" });
+				setOpen(!open);
+			},
+		}, t(open ? "action.collapse" : "action.expand")) : null);
+}
 
 function Btn(props) {
 	const busy = props.busy === true;
@@ -911,7 +953,7 @@ function IdentityTab(props) {
 				Field({ label: t("f.email") }, Input({ value: form.email, onChange: setF("email") })),
 				Field({ label: t("f.notes"), wide: true }, TextArea({ value: form.notes, onChange: setF("notes") }))),
 			h("div", { className: "dmi-actions" },
-				h(Btn, { variant: "primary", busy, onClick: () => post("identity-patch", { patch: form }).then(() => setForm(null)) }, t("action.save")),
+				h(Btn, { variant: "primary", busy, onClick: () => post("identity-patch", { patch: form }).then((saved) => saved && setForm(null)) }, t("action.save")),
 				h(Btn, { onClick: () => setForm(null) }, t("action.cancel"))));
 	}
 	const rows = [
@@ -927,7 +969,7 @@ function IdentityTab(props) {
 				h("div", { className: "dmi-muted" }, r[0]))),
 			id.notes ? h("div", { className: "dmi-card", style: { gridColumn: "1 / -1" } },
 				h("div", { className: "dmi-muted" }, t("f.notes")),
-				h("div", { style: { whiteSpace: "pre-wrap" } }, id.notes)) : null),
+				h(ReadableText, { text: id.notes })) : null),
 		h("div", { className: "dmi-actions" },
 			h(Btn, { onClick: () => setForm({ name: id.name || "", gender: id.gender || "", birthDate: id.birthDate || "", birthplace: id.birthplace || "", origin: id.origin || "", residence: id.residence || "", phone: id.phone || "", email: id.email || "", notes: id.notes || "" }) }, t("action.edit"))));
 }
@@ -967,7 +1009,7 @@ function CareerTab(props) {
 				startDate: f.startDate, endDate: f.endDate, content: f.content,
 				salary: { amount: f.salaryAmount === "" ? null : Number(f.salaryAmount), period: f.salaryPeriod, currency: f.salaryCurrency, notes: f.salaryNotes },
 			},
-		}).then(() => setEditing(null));
+		}).then((saved) => saved && setEditing(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.company") }, Input({ value: f.company, onChange: setF("company") })),
@@ -980,6 +1022,7 @@ function CareerTab(props) {
 					Select({ value: f.salaryPeriod, onChange: setF("salaryPeriod") },
 						["monthly", "annual", "hourly", "total", "other"].map((p) => h("option", { key: p, value: p }, t("period." + p))))),
 				Field({ label: t("f.salaryCurrency") }, Input({ value: f.salaryCurrency, placeholder: "CNY", onChange: setF("salaryCurrency") })),
+				Field({ label: t("f.salaryNotes"), wide: true }, TextArea({ value: f.salaryNotes, onChange: setF("salaryNotes") })),
 				Field({ label: t("f.content"), wide: true }, TextArea({ value: f.content, onChange: setF("content") }))),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
@@ -998,9 +1041,10 @@ function CareerTab(props) {
 					h("span", null, fmtWhen(entry.startDate) + " ~ " + (entry.endDate || t("badge.current"))),
 					entry.location ? h("span", null, entry.location) : null),
 				salary.amount !== null && salary.amount !== undefined
-					? h("div", { className: "dmi-kv" }, h(Chip, { tone: "money" }, fmtMoney(salary.amount, salary.currency) + " /" + ({ monthly: "月", annual: "年", hourly: "时", total: "计", other: "" }[salary.period] || "")), salary.notes ? h("span", { className: "dmi-muted" }, salary.notes) : null)
+					? h("div", { className: "dmi-kv" }, h(Chip, { tone: "money" }, fmtMoney(salary.amount, salary.currency) + " /" + ({ monthly: "月", annual: "年", hourly: "时", total: "计", other: "" }[salary.period] || "")))
 					: null,
-				entry.content ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .85, maxHeight: "84px", overflow: "hidden" } }, entry.content) : null,
+				salary.notes ? h(ReadableText, { text: salary.notes }) : null,
+				entry.content ? h(ReadableText, { text: entry.content }) : null,
 				h("div", { className: "dmi-actions" },
 					h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: careerFormOf(entry) }) }, t("action.edit")),
 					h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("career-delete", { id: entry.id }); } }, t("action.delete"))));
@@ -1038,7 +1082,7 @@ function RelationsTab(props) {
 				name: f.name, relation: f.relation, group: f.group, contact: f.contact, notes: f.notes,
 				tags: f.tags.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
 			},
-		}).then(() => setEditing(null));
+		}).then((saved) => saved && setEditing(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.name") }, Input({ value: f.name, onChange: setF("name") })),
@@ -1062,7 +1106,7 @@ function RelationsTab(props) {
 				entry.group ? h("span", { className: "dmi-muted" }, entry.group) : null,
 				entry.contact ? h("span", null, entry.contact) : null),
 			(entry.tags || []).length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
-			entry.notes ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .8, maxHeight: "70px", overflow: "hidden" } }, entry.notes) : null,
+			entry.notes ? h(ReadableText, { text: entry.notes }) : null,
 			h("div", { className: "dmi-actions" },
 				h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: relationFormOf(entry) }) }, t("action.edit")),
 				h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("relation-delete", { id: entry.id }); } }, t("action.delete")))))),
@@ -1096,7 +1140,7 @@ function ReflectionsTab(props) {
 		const save = () => post("reflection-save", {
 			id: editing.id || "",
 			entry: { date: f.date, title: f.title, content: f.content, tags: f.tags.split(/[,，]/).map((x) => x.trim()).filter(Boolean) },
-		}).then(() => setEditing(null));
+		}).then((saved) => saved && setEditing(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.date") }, Input({ type: "date", value: f.date, onChange: setF("date") })),
@@ -1121,7 +1165,7 @@ function ReflectionsTab(props) {
 					h("div", { className: "dmi-card-head" },
 						h("span", { className: "dmi-card-title" }, entry.date + (entry.title ? " 《" + entry.title + "》" : "")),
 						(entry.tags || []).length > 0 ? h("span", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null),
-					h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, entry.content),
+					h(ReadableText, { text: entry.content }),
 					h("div", { className: "dmi-actions" },
 						h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: reflectionFormOf(entry, todayStr) }) }, t("action.edit")),
 						h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("reflection-delete", { id: entry.id }); } }, t("action.delete")))));
@@ -1181,7 +1225,7 @@ function MattersTab(props) {
 				notes: f.notes,
 				tags: f.tags.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
 			},
-		}).then(() => setEditing(null));
+		}).then((saved) => saved && setEditing(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.matterTitle") }, Input({ value: f.title, onChange: setF("title") })),
@@ -1192,7 +1236,7 @@ function MattersTab(props) {
 				Field({ label: t("f.tags") }, Input({ value: f.tags, onChange: setF("tags") })),
 				Field({ label: t("f.content"), wide: true }, TextArea({ value: f.content, onChange: setF("content") })),
 				Field({ label: t("f.stages"), wide: true }, TextArea({ rows: 6, value: f.stages, onChange: setF("stages") })),
-				Field({ label: t("f.notes"), wide: true }, Input({ value: f.notes, onChange: setF("notes") }))),
+				Field({ label: t("f.notes"), wide: true }, TextArea({ value: f.notes, onChange: setF("notes") }))),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
 				h(Btn, { onClick: () => setEditing(null) }, t("action.cancel"))));
@@ -1205,15 +1249,16 @@ function MattersTab(props) {
 				h("span", { className: "dmi-card-title" }, entry.title),
 				h(Chip, { tone: entry.status === "open" ? "warn" : entry.status === "done" ? "ok" : "" }, t("status." + entry.status)),
 				(entry.subjects || []).length > 0 ? h("span", { className: "dmi-kv" }, entry.subjects.map((s) => h(Chip, { key: s }, s))) : null),
+			(entry.tags || []).length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
 			h("div", { className: "dmi-muted" },
 				(entry.start || "—") + " → " + (entry.status === "open" ? "…" : (entry.end || t("status." + entry.status)))),
-			entry.content ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, entry.content) : null,
+			entry.content ? h(ReadableText, { text: entry.content }) : null,
 			(entry.stages || []).length > 0 ? h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
-				entry.stages.map((stage, i) => h("div", { key: i, style: { display: "flex", alignItems: "center", gap: "8px" } },
-					h("input", { type: "checkbox", checked: !!stage.done, onChange: () => post("matter-stage", { id: entry.id, stage: stage.label, done: !stage.done }) }),
+				entry.stages.map((stage, i) => h("div", { key: i, className: "dmi-stage" },
+					h("input", { type: "checkbox", "aria-label": stage.label, checked: !!stage.done, onChange: () => post("matter-stage", { id: entry.id, stage: stage.label, done: !stage.done }) }),
 					h("span", { style: { textDecoration: stage.done ? "line-through" : "none", opacity: stage.done ? .55 : 1 } },
 						(stage.date ? stage.date + " · " : "") + stage.label)))) : null,
-			entry.notes ? h("div", { className: "dmi-muted" }, entry.notes) : null,
+			entry.notes ? h(ReadableText, { text: entry.notes }) : null,
 			h("div", { className: "dmi-actions" },
 				h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: matterFormOf(entry) }) }, t("action.edit")),
 				h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("matter-delete", { id: entry.id }); } }, t("action.delete")))))),
@@ -1231,7 +1276,7 @@ function usePortrait() {
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const alive = useRef(true);
-	useEffect(() => () => { alive.current = false; }, []);
+	useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 	const load = useCallback(async () => {
 		setBusy(true);
 		try {
@@ -1270,7 +1315,7 @@ function ProfileTab(props) {
 			: h("div", null,
 				sections.map((section) => h("div", { key: section.id, className: "dmi-card", style: { marginBottom: "10px" } },
 					h("div", { className: "dmi-card-head" }, h("span", { className: "dmi-card-title" }, section.title)),
-					section.content ? h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, section.content) : null)),
+					section.content ? h(ReadableText, { text: section.content }) : null)),
 				history.length > 0 ? h("div", null,
 					h("div", { className: "dmi-section-title" }, t("profile.history")),
 					history.map((entry, i) => {
@@ -1281,7 +1326,7 @@ function ProfileTab(props) {
 							header,
 							h("div", { className: "dmi-card", style: { marginBottom: "8px" } },
 								h("div", { className: "dmi-card-head" }, h("span", { className: "dmi-card-title" }, entry.date)),
-								h("div", { style: { whiteSpace: "pre-wrap", opacity: .85 } }, entry.note)));
+								h(ReadableText, { text: entry.note })));
 					})) : null),
 		h("div", { className: "dmi-actions" },
 			h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh"))));
@@ -1347,7 +1392,7 @@ function AssetsTab(props) {
 		const save = () => post("account-save", {
 			id: acctForm.id || "",
 			entry: { kind: f.kind, name: f.name, mask: f.mask, balance: f.balance === "" ? null : Number(f.balance), currency: f.currency, notes: f.notes },
-		}).then(() => setAcctForm(null));
+		}).then((saved) => saved && setAcctForm(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.kind") }, Select({ value: f.kind, onChange: setF("kind") },
@@ -1356,7 +1401,7 @@ function AssetsTab(props) {
 				Field({ label: t("f.mask") }, Input({ value: f.mask, placeholder: "尾号 8888", onChange: setF("mask") })),
 				Field({ label: t("f.balance") }, Input({ type: "number", value: f.balance, onChange: setF("balance") })),
 				Field({ label: t("f.currency") }, Input({ value: f.currency, onChange: setF("currency") })),
-				Field({ label: t("f.notes"), wide: true }, Input({ value: f.notes, onChange: setF("notes") }))),
+				Field({ label: t("f.notes"), wide: true }, TextArea({ value: f.notes, onChange: setF("notes") }))),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
 				h(Btn, { onClick: () => setAcctForm(null) }, t("action.cancel"))));
@@ -1375,7 +1420,7 @@ function AssetsTab(props) {
 				openDate: f.openDate,
 				notes: f.notes,
 			},
-		}).then(() => setHoldForm(null));
+		}).then((saved) => saved && setHoldForm(null));
 		return h("div", { className: "dmi-form" },
 			h("div", { className: "dmi-fieldrow" },
 				Field({ label: t("f.account") }, stockAccounts.length > 0
@@ -1389,7 +1434,7 @@ function AssetsTab(props) {
 				Field({ label: t("f.costPrice") }, Input({ type: "number", value: f.costPrice, onChange: setF("costPrice") })),
 				Field({ label: t("f.price") }, Input({ type: "number", value: f.price, onChange: setF("price") })),
 				Field({ label: t("f.openDate") }, Input({ value: f.openDate, placeholder: "2026-11-11", onChange: setF("openDate") })),
-				Field({ label: t("f.notes"), wide: true }, Input({ value: f.notes, onChange: setF("notes") }))),
+				Field({ label: t("f.notes"), wide: true }, TextArea({ value: f.notes, onChange: setF("notes") }))),
 			h("div", { className: "dmi-actions" },
 				h(Btn, { variant: "primary", busy, onClick: save }, t("action.save")),
 				h(Btn, { onClick: () => setHoldForm(null) }, t("action.cancel"))));
@@ -1421,7 +1466,7 @@ function AssetsTab(props) {
 					h("div", { className: "dmi-card-head" },
 						h("span", { className: "dmi-card-title" }, entry.name + (entry.mask ? "（" + entry.mask + "）" : "")),
 						h(Chip, { tone: "money" }, fmtMoney(entry.balance, entry.currency))),
-					entry.notes ? h("div", { className: "dmi-muted" }, entry.notes) : null,
+					entry.notes ? h(ReadableText, { text: entry.notes }) : null,
 					h("div", { className: "dmi-actions" },
 						h(Btn, { size: "sm", onClick: () => setAcctForm({ id: entry.id, form: accountFormOf(entry) }) }, t("action.edit")),
 						h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("account-delete", { id: entry.id }); } }, t("action.delete")))))));
@@ -1431,12 +1476,12 @@ function AssetsTab(props) {
 				t("holdings.of"),
 				meta && meta.quotesAt ? h("span", { className: "dmi-muted", style: { marginLeft: "10px", fontSize: 11 } },
 					(meta.live ? t("q.live") : t("q.stale")) + " · " + String(meta.quotesAt).replace("T", " ").slice(11, 19)) : null),
-			h("table", { className: "dmi-table" },
+			h("div", { className: "dmi-table-scroll", tabIndex: 0 }, h("table", { className: "dmi-table" },
 				h("thead", null, h("tr", null, ["f.account", "f.code", "f.name", "f.shares", "f.costPrice", "f.price", "f.bench", ""].map((k) => h("th", { key: k }, k === "" ? "" : t(k))))),
 				h("tbody", null, holdings.map((entry) => h("tr", { key: entry.id },
 					h("td", null, accountLabel(entry.account)),
 							h("td", null, entry.code),
-							h("td", null, entry.name || t("misc.none")),
+							h("td", null, entry.name || t("misc.none"), entry.notes ? h(ReadableText, { text: entry.notes }) : null),
 							h("td", null, entry.shares),
 							h("td", null, entry.costPrice === null || entry.costPrice === undefined ? t("misc.none") : entry.costPrice),
 							h("td", null, (() => {
@@ -1459,7 +1504,7 @@ function AssetsTab(props) {
 							h("td", { style: { whiteSpace: "nowrap" } },
 								h(Btn, { size: "sm", onClick: () => setHoldForm({ id: entry.id, form: holdingFormOf(entry) }) }, t("action.edit")),
 								" ",
-							h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("holding-delete", { id: entry.id }); } }, t("action.delete")))))))) : null,
+							h(Btn, { size: "sm", variant: "danger", onClick: () => { if (window.confirm(t("confirm.delete"))) post("holding-delete", { id: entry.id }); } }, t("action.delete"))))))))) : null,
 
 		h("div", { className: "dmi-actions" },
 			h(Btn, { onClick: () => setAcctForm({ id: null, form: accountFormOf(null) }) }, t("action.addAccount")),
@@ -1544,7 +1589,7 @@ function GalleryTab(props) {
 			onClick: () => setZoom(null) },
 			h("img", { key: zoom.id, src: ATTACH_ROUTE + "?id=" + encodeURIComponent(zoom.id), alt: zoom.name }),
 			h("div", { className: "dmi-lightbox-cap" },
-				zoom.name + " · " + Math.round((zoom.size || 0) / 1024) + " KB · " + String(zoom.createdAt || "").replace("T", " ").slice(0, 16))) : null);
+				zoom.name + " · " + Math.round((zoom.size || 0) / 1024) + " KB · " + String(zoom.createdAt || "").replace("T", " ").slice(0, 16) + (zoom.note ? "\n" + zoom.note : ""))) : null);
 }
 
 /** 按 tab 键渲染对应的内容组件。 */
@@ -1613,6 +1658,8 @@ const CARD_ICONS = {
 	reflections: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
 		h("path", { d: "M12 4.5a5.3 5.3 0 0 0-3.2 9.6c.6.5 1 1.2 1.1 2l.1.9h4l.1-.9c.1-.8.5-1.5 1.1-2A5.3 5.3 0 0 0 12 4.5Z", fill: "currentColor" }),
 		h("path", { d: "M10.2 19.4h3.6", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" })),
+	matters: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
+		h("path", { d: "M3 6l2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" })),
 	assets: (size) => h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
 		h("path", { d: "M6.5 5.5 12 12l5.5-6.5", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" }),
 		h("path", { d: "M12 12v6.5", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" }),
@@ -1667,9 +1714,21 @@ function domainSummary(domain, view) {
 		const latest = reflections[0];
 		const count = reflections.length + " " + t("card.reflections.count");
 		return {
-			stat: latest ? (latest.title || String(latest.content || "").replace(/\s+/g, " ").slice(0, 18)) : t("card.empty"),
+			stat: latest ? (latest.title || Array.from(String(latest.content || "").replace(/\s+/g, " ")).slice(0, 80).join("")) : t("card.empty"),
 			sub: latest ? latest.date + " · " + count : count,
 			empty: !latest,
+		};
+	}
+	if (domain === "matters") {
+		const matters = view.matters || [];
+		const open = matters.filter((m) => m.status === "open");
+		const current = open.find((m) => m.nextStage) || open[0] || matters[0];
+		const next = current && current.nextStage;
+		const count = open.length + " " + t("card.matters.count");
+		return {
+			stat: current ? current.title : t("card.empty"),
+			sub: next ? count + " · " + [next.date, next.label].filter(Boolean).join(" ") : count,
+			empty: !current,
 		};
 	}
 	if (domain === "assets") {
@@ -1694,7 +1753,7 @@ function domainSummary(domain, view) {
 		const latest = list[0];
 		return {
 			stat: list.length > 0 ? list.length + " " + t("gallery.count") : t("gallery.empty"),
-			sub: latest ? String(latest.name).slice(0, 24) : t("gallery.hint"),
+			sub: latest ? String(latest.name) : t("gallery.hint"),
 			empty: list.length === 0,
 		};
 	}
@@ -1769,7 +1828,7 @@ function MyInfoPanel(props, ctx) {
 				h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh")),
 				h(ThemeToggle, { ctx }))
 			: h("div", { className: "dmi-page-head" },
-				h("div", { style: { flex: 1, minWidth: 220 } },
+				h("div", { style: { flex: "1 1 220px", minWidth: 0 } },
 					h("h2", { className: "dmi-page-title" }, t("panel.title")),
 					h("div", { className: "dmi-page-sub" }, who || t("subtitle"))),
 				h(Btn, { size: "sm", onClick: () => {

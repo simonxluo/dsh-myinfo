@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-myinfo-bench-'));
 process.env.DSH_HOME = dir;
+delete process.env.DSH_MYINFO_DATA;
 
 const bench = await import('../bench.js');
 const store = await import('../store.js');

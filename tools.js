@@ -30,7 +30,7 @@ function block(text) {
  * identity，完整视图必有）。
  */
 function unwrapView(v) {
-	return v !== null && typeof v === 'object' && v.profile !== undefined && v.identity === undefined
+	return v !== null && typeof v === 'object' && v.profile !== undefined && v.identity === undefined && !v.detail
 		? v.profile : v;
 }
 
@@ -68,9 +68,31 @@ function periodOf(entry) {
 
 function salaryOf(entry) {
 	const s = entry.salary ?? {};
-	if (s.amount === null || s.amount === undefined) return '';
+	if (s.amount === null || s.amount === undefined) return s.notes || '';
 	const unit = { monthly: '/月', annual: '/年', hourly: '/时', total: '合计', other: '' }[s.period] ?? '';
 	return fmtMoney(s.amount, s.currency) + unit + (s.notes ? `（${s.notes}）` : '');
+}
+
+// A scoped read returns a single record and never falls back to the full dossier.
+function readOne(category, id) {
+	if (!validId(id)) throw new StoreError('get 需要有效 id');
+	const view = profileView(loadProfile());
+	const rows = category === 'profile' ? view.profile.sections : view[category];
+	const found = rows.filter((row) => row.id === id);
+	if (found.length !== 1) throw new StoreError('未找到唯一记录，请重新查询 id');
+	return { detail: true, [category]: category === 'profile' ? { sections: found, history: [] } : found };
+}
+
+function preview(value, limit) {
+	const chars = Array.from(value);
+	return chars.length <= limit ? value : chars.slice(0, limit).join('') + '…';
+}
+
+function reading(view, entry, field) {
+	const value = entry[field];
+	if (view.detail) return value;
+	const short = preview(value, 160);
+	return short === value ? value : short + '（get 读取全文，id ' + entry.id + '）';
 }
 
 function renderCareer(view) {
@@ -80,7 +102,7 @@ function renderCareer(view) {
 		const parts = [entry.company, entry.title, entry.location].filter(Boolean).join(' · ');
 		lines.push(`- **${parts}**${entry.current ? '（在职）' : ''}`);
 		lines.push(`  ${periodOf(entry)}${salaryOf(entry) ? ' · ' + salaryOf(entry) : ''}`);
-		if (entry.content) lines.push(`  ${entry.content.replace(/\n/g, ' ').slice(0, 120)}`);
+		if (entry.content) lines.push(`  ${reading(view, entry, 'content')}`);
 	}
 	return lines.join('\n');
 }
@@ -92,7 +114,7 @@ function renderRelations(view) {
 		const tags = (entry.tags ?? []).length > 0 ? ` [${entry.tags.join(', ')}]` : '';
 		lines.push(`- **${entry.name}** — ${entry.relation}（${entry.group}）${tags}`);
 		if (entry.contact) lines.push(`  联系方式：${entry.contact}`);
-		if (entry.notes) lines.push(`  ${entry.notes.replace(/\n/g, ' ').slice(0, 120)}`);
+		if (entry.notes) lines.push(`  ${reading(view, entry, 'notes')}`);
 	}
 	return lines.join('\n');
 }
@@ -110,7 +132,7 @@ function renderReflections(view) {
 		const title = entry.title ? `《${entry.title}》` : '';
 		const tags = (entry.tags ?? []).length > 0 ? ` [${entry.tags.join(', ')}]` : '';
 		lines.push(`- ${entry.date} ${title}${tags}`);
-		lines.push(`  ${entry.content.replace(/\n/g, ' ').slice(0, 140)}`);
+		lines.push(`  ${reading(view, entry, 'content')}`);
 	}
 	return lines.join('\n');
 }
@@ -124,7 +146,7 @@ function renderMatters(view) {
 		const subjects = (entry.subjects ?? []).length > 0 ? `｜主体：${entry.subjects.join('、')}` : '';
 		const window = `${entry.start || '—'} → ${entry.status === 'open' ? '（未结束）' : entry.end || STATUS_LABELS[entry.status]}`;
 		lines.push(`\n**${entry.title}** [${STATUS_LABELS[entry.status] ?? entry.status}] ${window}${subjects}`);
-		if (entry.content) lines.push(entry.content.replace(/\n/g, ' ').slice(0, 160));
+		if (entry.content) lines.push(reading(view, entry, 'content'));
 		for (const stage of entry.stages) {
 			const mark = stage.done ? 'x' : ' ';
 			const date = stage.date ? `${stage.date} ` : '';
@@ -231,7 +253,7 @@ function contextDigest(profile) {
 		latestReflection: latest === null ? null : {
 			date: latest.date,
 			title: latest.title || '',
-			excerpt: String(latest.content || '').replace(/\s+/g, ' ').slice(0, 160),
+			excerpt: preview(String(latest.content || ''), 160),
 		},
 		reflectionCount: reflections.length,
 		assets: {
@@ -300,7 +322,7 @@ function renderContext(digest) {
 			lines.push(`主要持仓：${digest.assets.topHoldings.map((x) => `${x.name || x.code}(${x.code}) ×${x.shares}${x.marketValue === null ? '' : '，市值 ' + fmtMoney(x.marketValue)}`).join('；')}`);
 		}
 	}
-	lines.push('\n（各类完整明细可用 personal_identity / personal_career / personal_relations / personal_reflections / personal_matters / personal_assets 查询与更新。）');
+	lines.push('\n（各类完整明细可用 personal_search 按类别检索，再按 id 用 get 读取原文。）');
 	return lines.join('\n');
 }
 
@@ -310,7 +332,7 @@ function renderContext(digest) {
 
 const CATEGORY_LABELS = {
 	identity: '基本信息', career: '工作经历', relations: '周围的人',
-	reflections: '人生感悟', matters: '人生事项', accounts: '资产账户', holdings: '持仓',
+	reflections: '人生感悟', matters: '人生事项', profile: '画像', accounts: '资产账户', holdings: '持仓',
 };
 
 const ACCOUNT_KIND_LABELS = { bank: '银行卡', pay: '支付软件', stock: '股票账户' };
@@ -321,7 +343,7 @@ const IDENTITY_FIELDS = [
 ];
 
 /** 把档案视图摊平成可搜索单元：每条含类别、标题、副标题与可命中字段（键 / 中文标签 / 文本值）。 */
-function searchableRecords(view) {
+function searchableRecords(view, includeProfile) {
 	const keep = (fields) => fields.filter(([, , value]) => String(value ?? '') !== '');
 	const records = [];
 	const identity = view.identity ?? {};
@@ -384,6 +406,14 @@ function searchableRecords(view) {
 				['notes', '备注', entry.notes], ['tags', '标签', (entry.tags ?? []).join(' ')],
 			]),
 			entry,
+		});
+	}
+	// Portraits are opt-in. Ordinary searches keep the existing scope.
+	for (const section of includeProfile ? view.profile.sections : []) {
+		records.push({
+			category: 'profile', id: section.id, title: section.title, subtitle: '',
+			fields: keep([['title', '维度', section.title], ['content', '正文', section.content]]),
+			entry: null,
 		});
 	}
 	const accountName = new Map((view.assets?.accounts ?? []).map((x) => [x.id, x.name]));
@@ -455,7 +485,7 @@ function excerptEntry(entry, terms) {
 			const s = snippetAround(value, term, 60);
 			if (s !== null && !parts.includes(s)) parts.push(s);
 		}
-		if (parts.length > 0) out[key] = parts.join(' …… ') + `（原文 ${value.length} 字，完整内容用对应 list 工具查看）`;
+		out[key] = preview(parts.length ? parts.join(' …… ') : value, 400) + '（摘录）';
 	}
 	return out;
 }
@@ -471,13 +501,13 @@ function searchProfile(profile, query, categories) {
 	}
 	const view = profileView(profile);
 	const results = [];
-	for (const record of searchableRecords(view)) {
+	for (const record of searchableRecords(view, wanted?.has('profile'))) {
 		if (wanted !== null && !wanted.has(record.category)) continue;
 		const matchedFields = matchRecord(record, terms);
 		if (matchedFields === null) continue;
 		let snippet = null;
 		for (const [key, , value] of record.fields) {
-			if (key !== 'content' && key !== 'notes') continue;
+			if (key !== 'content' && key !== 'notes' && key !== 'salaryNotes') continue;
 			for (const term of terms) {
 				snippet = snippetAround(value, term);
 				if (snippet !== null) break;
@@ -504,7 +534,7 @@ function searchProfile(profile, query, categories) {
 function renderSearch(output) {
 	const lines = [`### 个人档案搜索：“${output.query}”`];
 	if (output.total === 0) {
-		lines.push('没有命中。可换关键词重试；总览用 personal_context，分类明细用 personal_identity / personal_career / personal_relations / personal_reflections / personal_assets。');
+		lines.push('没有命中。可换关键词重试；总览用 personal_context，画像偏好需指定 profile 类别。');
 		return lines.join('\n');
 	}
 	const parts = Object.entries(output.counts).filter(([, n]) => n > 0).map(([k, n]) => `${CATEGORY_LABELS[k]} ${n}`).join(' · ');
@@ -872,7 +902,7 @@ const HOLDING_SCHEMA = {
 };
 
 function idField(label) {
-	return { type: 'string', description: `${label} id（list 结果里的 id；update/delete 必填，add 留空）` };
+	return { type: 'string', description: `${label} id（get 读取这条全文，get/update/delete 必填，add 留空）` };
 }
 
 // ---------------------------------------------------------------------------
@@ -884,8 +914,8 @@ export function buildTools() {
 		{
 			name: 'personal_identity',
 			description:
-				'读取或更新用户基本信息（get 返回含按出生日期自动计算的年龄）。' +
-				'用户聊到自己的姓名/生日/城市/联系方式等基本情况时，用本工具查询或记录。',
+				'读取或更新用户基本信息（姓名/生日/城市/联系方式等；get 按出生日期自动算年龄）。' +
+				'用户聊到自己基本情况时查询或记录。',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -930,11 +960,11 @@ export function buildTools() {
 			name: 'personal_career',
 			description:
 				'管理工作经历（list 按开始时间倒序并标记在职；update 按 id 整体替换）。' +
-				'用户提到入职、离职、跳槽、薪资变化时更新本档案。',
+				'用户提到入职、离职、跳槽、薪资变化时更新。',
 			parameters: {
 				type: 'object',
 				properties: {
-					action: { type: 'string', enum: ['list', 'add', 'update', 'delete'], description: '操作类型' },
+					action: { type: 'string', enum: ['list', 'get', 'add', 'update', 'delete'], description: '操作类型' },
 					id: idField('工作经历'),
 					entry: CAREER_ENTRY_SCHEMA,
 				},
@@ -945,6 +975,7 @@ export function buildTools() {
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
+				if (action === 'get') return readOne('career', str(args, 'id'));
 				if (action === 'list') return profileView(loadProfile());
 				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
 					throw new StoreError('update 需要提供 id（先 list 查询）');
@@ -958,18 +989,18 @@ export function buildTools() {
 					const { result } = removeFrom(careerList, str(args, 'id'), '工作经历');
 					return { ...result, profile: profileView(loadProfile()) };
 				}
-				throw new StoreError('action 需是 list / add / update / delete');
+				throw new StoreError('action 需是 list / get / add / update / delete');
 			},
 		},
 		{
 			name: 'personal_relations',
 			description:
-				'管理「周围的人」（家人/朋友/同事/同学）：list 列出；add/update/delete 增删改。' +
-				'用户提到身边的具体的人时记录，便于回忆人物关系。',
+				'管理「周围的人」（家人/朋友/同事/同学）：list / get / add / update / delete。' +
+				'用户提到身边具体的人时记录，便于回忆人物关系。',
 			parameters: {
 				type: 'object',
 				properties: {
-					action: { type: 'string', enum: ['list', 'add', 'update', 'delete'], description: '操作类型' },
+					action: { type: 'string', enum: ['list', 'get', 'add', 'update', 'delete'], description: '操作类型' },
 					id: idField('人际关系'),
 					entry: RELATION_ENTRY_SCHEMA,
 				},
@@ -980,6 +1011,7 @@ export function buildTools() {
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
+				if (action === 'get') return readOne('relations', str(args, 'id'));
 				if (action === 'list') return profileView(loadProfile());
 				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
 					throw new StoreError('update 需要提供 id（先 list 查询）');
@@ -993,7 +1025,7 @@ export function buildTools() {
 					const { result } = removeFrom(relationList, str(args, 'id'), '人际关系');
 					return { ...result, profile: profileView(loadProfile()) };
 				}
-				throw new StoreError('action 需是 list / add / update / delete');
+				throw new StoreError('action 需是 list / get / add / update / delete');
 			},
 		},
 		{
@@ -1004,7 +1036,7 @@ export function buildTools() {
 			parameters: {
 				type: 'object',
 				properties: {
-					action: { type: 'string', enum: ['list', 'add', 'update', 'delete'], description: '操作类型' },
+					action: { type: 'string', enum: ['list', 'get', 'add', 'update', 'delete'], description: '操作类型' },
 					id: idField('人生感悟'),
 					entry: REFLECTION_ENTRY_SCHEMA,
 				},
@@ -1015,6 +1047,7 @@ export function buildTools() {
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
+				if (action === 'get') return readOne('reflections', str(args, 'id'));
 				if (action === 'list') return profileView(loadProfile());
 				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
 					throw new StoreError('update 需要提供 id（先 list 查询）');
@@ -1028,19 +1061,19 @@ export function buildTools() {
 					const { result } = removeFrom(reflectionList, str(args, 'id'), '人生感悟');
 					return { ...result, profile: profileView(loadProfile()) };
 				}
-				throw new StoreError('action 需是 list / add / update / delete');
+				throw new StoreError('action 需是 list / get / add / update / delete');
 			},
 		},
 		{
 			name: 'personal_matters',
 			description:
-				'管理人生事项（list 进行中在前）：一件有始有终的事，含开始节点、阶段节点（可打勾）、是否结束、事件内容与涉及主体。' +
-				'offer/还款/搬家/手术这类跨周跨月的事用本工具跟踪；add/update/delete 增删改，stage 按 label 子串给某个阶段节点打勾/取消。' +
-				'用户提到某件事的进展、节点完成或告一段落时更新对应事项。',
+				'管理人生事项（有始有终、跨周跨月的事，如 offer/还款/搬家/手术）：含起止节点、可打勾的阶段节点、状态与涉及主体。' +
+				'list 进行中在前；get 按 id 读全文；add/update/delete 增删改；stage 按 label 给阶段节点打勾/取消。' +
+				'用户提到某件事的进展或告一段落时更新。',
 			parameters: {
 				type: 'object',
 				properties: {
-					action: { type: 'string', enum: ['list', 'add', 'update', 'delete', 'stage'], description: '操作类型' },
+					action: { type: 'string', enum: ['list', 'get', 'add', 'update', 'delete', 'stage'], description: '操作类型' },
 					id: idField('人生事项'),
 					entry: MATTER_ENTRY_SCHEMA,
 					stage: { type: 'string', description: 'stage 动作必填：阶段节点 label 的子串（取第一个命中）' },
@@ -1053,6 +1086,7 @@ export function buildTools() {
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
+				if (action === 'get') return readOne('matters', str(args, 'id'));
 				if (action === 'list') return profileView(loadProfile());
 				if (action === 'stage') {
 					const stageLabel = str(args, 'stage');
@@ -1085,17 +1119,16 @@ export function buildTools() {
 					const { result } = removeFrom(matterList, str(args, 'id'), '人生事项');
 					return { ...result, profile: profileView(loadProfile()) };
 				}
-				throw new StoreError('action 需是 list / add / update / delete / stage');
+				throw new StoreError('action 需是 list / get / add / update / delete / stage');
 			},
 		},
 		{
 			name: 'personal_assets',
 			description:
-				'管理个人资产台账（账户余额 + 股票持仓，按币种自动合计，欠款记负余额账户）。' +
-				'get 查看全部；refresh-prices 一键拉取腾讯免费行情批量刷新全部持仓现价（只发送证券代码，不发送账户信息）；' +
-				'bench 盈利对比：每只持仓自建仓日（openDate）与沪深300、同行业对照股比较区间收益，回答"我跑赢市场/行业了吗"；' +
-				'save-account / save-holding 新增或按 id 更新，delete-account / delete-holding 按 id 删除。' +
-				'用户报余额、说持仓变动时调用；看盘后想更新市值就跑 refresh-prices；想知道自己相对大盘和行业赚没赚就跑 bench。',
+				'管理个人资产台账：账户余额 + 股票持仓，按币种合计，欠款记负余额账户。' +
+				'get 查看全部；save-*/delete-* 按 id 增改删账户与持仓；' +
+				'refresh-prices 刷新全部持仓现价（腾讯免费行情，只发送证券代码）；bench 把每只持仓自建仓日起与沪深300、同行业对照股比较。' +
+				'用户报余额或持仓变动时更新。',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -1142,14 +1175,14 @@ export function buildTools() {
 		{
 			name: 'personal_profile',
 			description:
-				'管理「画像」——agent 对用户的长期理解与协作偏好：性格/情绪模式/行为模式/认知特点/当前处境等维度各成一个 section，每次重要更新记入 history。' +
-				'get 查看全部；upsert-section 按标题新增或整体更新一个维度（同标题即更新）；delete-section 按 id 删除；add-history 追加一条更新记录。' +
-				'对用户形成新的稳定认知、用户问「你怎么看我」、或要求查看/修正画像时调用。',
+				'管理「画像」——agent 对用户的长期理解与协作偏好（性格/情绪/行为/认知/处境等维度各一节，更新记入 history）。' +
+				'get 提供 id 只读该节，否则查看全部；upsert-section 按标题新增或整体替换一节；delete-section 按 id 删除；add-history 追加记录。' +
+				'形成新的稳定认知、用户问「你怎么看我」或要求修正画像时调用。',
 			parameters: {
 				type: 'object',
 				properties: {
 					action: { type: 'string', enum: ['get', 'upsert-section', 'delete-section', 'add-history'], description: '操作类型' },
-					id: { type: 'string', description: 'delete-section 必填：维度 id（get 结果里每个 section 带 id）' },
+					id: { type: 'string', description: 'get 可选、delete-section 必填。画像维度 id' },
 					title: { type: 'string', description: 'upsert-section 必填：维度标题，如 性格/情绪模式/行为模式/认知特点/当前处境/红线；同标题的维度整体更新' },
 					content: { type: 'string', description: 'upsert-section 必填：维度正文（markdown，整体替换该维度内容）' },
 					date: { type: 'string', description: 'add-history 必填：记录日期 YYYY-MM-DD' },
@@ -1162,6 +1195,7 @@ export function buildTools() {
 			async execute(rawArgs) {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
+				if (action === 'get' && Object.hasOwn(args, 'id')) return readOne('profile', str(args, 'id'));
 				if (action === 'get') return profileView(loadProfile());
 				if (action === 'upsert-section') {
 					const value = profileSectionEntry({ title: args.title, content: args.content });
@@ -1204,9 +1238,8 @@ export function buildTools() {
 		{
 			name: 'personal_context',
 			description:
-				'获取用户个人上下文摘要（一次调用拿全）：身份（姓名/性别/年龄/城市）、当前在职、身边的人、最新感悟、资产合计与主要持仓。' +
-				'在对话中需要结合用户个人背景回答（职业/财务/生活建议、提醒、个性化写作）或开场建立上下文时调用；' +
-				'需要某类完整明细时再用 personal_identity / personal_career / personal_relations / personal_reflections / personal_assets。',
+				'一次拿全用户个人上下文摘要：身份、当前在职、身边的人、最新感悟、资产合计与主要持仓。' +
+				'包含进行中事项和下一阶段。仅需局部资料时优先 personal_search 限类别查询。',
 			parameters: { type: 'object', properties: {}, additionalProperties: false },
 			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderContext(v)) },
 			async execute() {
@@ -1216,8 +1249,8 @@ export function buildTools() {
 		{
 			name: 'personal_search',
 			description:
-				'跨个人档案模糊搜索：一个关键词同时查六类数据——基本信息/工作经历/周围的人/人生感悟/资产账户/持仓，' +
-				'返回命中条目的 id、命中字段与摘要。按人名、公司、股票代码、标签、感悟内容等任何线索回忆信息时用本工具。',
+				'跨个人档案模糊搜索：一个关键词同时查基本信息/工作经历/周围的人/人生感悟/人生事项/资产账户/持仓，返回命中 id、字段与摘要。' +
+				'生活规划查 matters，工作查 career，创作查 reflections 或显式指定 profile 查偏好。按命中 id 调对应 get 读原文。',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -1225,7 +1258,7 @@ export function buildTools() {
 					categories: {
 						type: 'array',
 						items: { type: 'string', enum: Object.keys(CATEGORY_LABELS) },
-						description: '限定搜索类别（可选，缺省查全部）：identity/career/relations/reflections/accounts/holdings',
+						description: '限查类别。画像 profile 仅显式指定时参与，缺省查其余类别。',
 					},
 				},
 				required: ['query'],

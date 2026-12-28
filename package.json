@@ -1,6 +1,6 @@
 {
   "name": "dsh-myinfo",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Personal profile for DeepSeek Harness: identity, career with salary, relationships, dated reflections, life matters (start / stage nodes / status), portrait, and an asset ledger, shared with the agent tools. Open it from the main panel, the right-dock tab, or the Personal Info section in Settings; the floating asset overlay is off by default and can be turned on in Settings. Data stays local.",
   "type": "module",
   "license": "MIT",
@@ -36,6 +36,7 @@
     "test/refresh.test.mjs",
     "test/bench.test.mjs",
     "test/profile.test.mjs",
+    "test/reading.test.mjs",
     "README.md",
     "LICENSE"
   ],
@@ -52,7 +53,7 @@
     }
   },
   "scripts": {
-    "test": "node test/host.test.mjs && node test/refresh.test.mjs && node test/bench.test.mjs && node test/profile.test.mjs"
+    "test": "node test/host.test.mjs && node test/refresh.test.mjs && node test/bench.test.mjs && node test/profile.test.mjs && node test/reading.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4"

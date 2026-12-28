@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-myinfo-test-'));
 process.env.DSH_HOME = dir;
+delete process.env.DSH_MYINFO_DATA;
 
 const store = await import('../store.js');
 const tools = await import('../tools.js');

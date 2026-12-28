@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-myinfo-profile-'));
 process.env.DSH_HOME = dir;
+delete process.env.DSH_MYINFO_DATA;
 
 const tools = await import('../tools.js');
 const byName = new Map(tools.buildTools().map((t) => [t.name, t]));
