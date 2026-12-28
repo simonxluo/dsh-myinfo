@@ -27,6 +27,18 @@
       },
       "versions": [
         {
+          "version": "0.16.0",
+          "publishTimestamp": 1798448150,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/simonxluo/dsh-myinfo",
+            "commit": "af67a3d21f2f80d48888795aa20fce612a612fe2"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.1"
+          }
+        },
+        {
           "version": "0.15.0",
           "publishTimestamp": 1798441729,
           "source": {
