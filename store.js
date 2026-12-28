@@ -3,7 +3,7 @@
  *
  * 数据文件：$DSH_HOME/integrations/dsh-myinfo/data.json（0600，
  * 与 dsh-ssh-manager 的凭据存储同一本地明文约定）。所有写入都走
- * mutate()：加载 → 变更 → 原子替换保存 → 通知订阅者。
+ * mutate()：加载 → 变更 → 原子替换保存。
  *
  * 顶层结构：
  *   identity    名称/性别/生日/出生地/归属地/现居地/联系方式
@@ -15,9 +15,10 @@
  *   assets      accounts[]（银行卡/支付宝/微信/股票账户余额）
  *               holdings[]（股票持仓：同花顺等账户的代码/股数/成本/现价）
  */
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
+import { nextId } from './ids.js';
 
 /** 面向调用方的业务错误（工具与面板 API 都以 message 呈现）。 */
 export class StoreError extends Error {
@@ -32,28 +33,9 @@ let configuredDataFile = '';
 export function setDataFile(path) {
 	configuredDataFile = typeof path === 'string' && path.trim() !== '' ? path.trim() : '';
 }
-function legacyDataFile() {
-	const home = process.env.DSH_HOME ?? join(homedir(), '.dsh');
-	return join(home, 'integrations', 'dsh-myinfo', 'data.json');
-}
-/** 数据文件解析：显式 env 覆盖（测试/CLI）> 插件配置（如 JuiceFS 同步目录）> 默认 $DSH_HOME。 */
 export function dataFile() {
-	if (process.env.DSH_MYINFO_DATA) return process.env.DSH_MYINFO_DATA;
-	if (configuredDataFile) return configuredDataFile;
-	return legacyDataFile();
-}
-/** 配置了新位置且旧默认文件存在而目标不存在：迁移内容并把旧文件改名 .migrated 兜底。 */
-export function migrateToConfiguredFile() {
-	if (!configuredDataFile || process.env.DSH_MYINFO_DATA) return false;
-	const target = configuredDataFile;
-	if (existsSync(target)) return false;
-	const legacy = legacyDataFile();
-	if (!existsSync(legacy)) return false;
-	mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-	writeFileSync(target, readFileSync(legacy, 'utf8'), { mode: 0o600 });
-	chmodSync(target, 0o600);
-	renameSync(legacy, legacy + '.migrated');
-	return true;
+	const home = process.env.DSH_HOME ?? join(homedir(), '.dsh');
+	return process.env.DSH_MYINFO_DATA || configuredDataFile || join(home, 'integrations', 'dsh-myinfo', 'data.json');
 }
 
 // ---------------------------------------------------------------------------
@@ -82,115 +64,63 @@ export function emptyProfile() {
 	};
 }
 
-/** 合并磁盘文档与默认形状：缺字段补默认值，多余字段丢弃，类型兜底。 */
-function normalizeProfile(doc) {
-	const profile = emptyProfile();
-	if (doc === null || typeof doc !== 'object') return profile;
-	const identity = (doc.identity !== null && typeof doc.identity === 'object') ? doc.identity : {};
-	for (const key of Object.keys(emptyIdentity())) {
-		if (typeof identity[key] === 'string') profile.identity[key] = identity[key];
+const record = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const rows = (list, check) => Array.isArray(list) && list.every((x) => record(x) && check(x));
+const strings = (list) => Array.isArray(list) && list.every((x) => typeof x === 'string');
+const price = (value) => value === null || Number.isFinite(value);
+
+// Validate the file as a whole. Never filter out records or rewrite field types on read.
+function checkProfile(doc) {
+	const seq = doc?.meta?.idSeq;
+	if (doc?.version !== 1 || !record(doc.identity) || !record(doc.profile) || !record(doc.assets)
+		|| !IDENTITY_KEYS.every((key) => typeof doc.identity[key] === 'string')
+		|| !record(seq) || !Object.values(seq).every((n) => Number.isSafeInteger(n) && n >= 0)
+		|| typeof doc.meta.createdAt !== 'string' || typeof doc.meta.updatedAt !== 'string') {
+		throw new StoreError('data.json 版本或结构不匹配，请检查档案文件');
 	}
-	// 读路径兜底：手工编辑/半截写入可能混入数组或字符串数字；对象之外的元素直接丢弃，
-	// 数字字段尽力 Number() 收敛（失败置 null，汇总按 0 计），避免 "[object Object]" 或字符串拼接污染。
-	const isEntry = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-	const num = (v) => {
-		if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-		if (typeof v === 'string' && v.trim() !== '') {
-			const n = Number(v.replace(/[,，\s]/g, ''));
-			return Number.isFinite(n) ? n : null;
-		}
-		return null;
-	};
-	for (const key of ['career', 'relations', 'reflections', 'matters', 'attachments']) {
-		if (Array.isArray(doc[key])) profile[key] = doc[key].filter(isEntry);
+	function entries(list, prefix, check) {
+		const ids = new Set();
+		return rows(list, (x) => {
+			if (typeof x.id !== 'string' || x.id[0] !== prefix || !/^[1-9]\d*$/.test(x.id.slice(1))
+				|| !(Number(x.id.slice(1)) <= seq[prefix]) || ids.has(x.id)) return false;
+			ids.add(x.id);
+			return check(x);
+		});
 	}
-	const assets = (doc.assets !== null && typeof doc.assets === 'object') ? doc.assets : {};
-	if (Array.isArray(assets.accounts)) {
-		profile.assets.accounts = assets.accounts.filter(isEntry).map((x) => ({ ...x, balance: num(x.balance) }));
+	if (!entries(doc.career, 'c', (x) => record(x.salary) && price(x.salary.amount))
+		|| !entries(doc.relations, 'r', (x) => strings(x.tags))
+		|| !entries(doc.reflections, 'f', (x) => strings(x.tags))
+		|| !entries(doc.matters, 'm', (x) => strings(x.tags) && strings(x.subjects)
+			&& rows(x.stages, (s) => typeof s.label === 'string' && typeof s.done === 'boolean'))
+		|| !entries(doc.attachments, 'p', (x) => typeof x.file === 'string' && /^p\d+\.\w+$/.test(x.file))
+		|| !entries(doc.profile.sections, 's', (x) => typeof x.title === 'string' && x.title && typeof x.content === 'string')
+		|| !rows(doc.profile.history, (x) => typeof x.date === 'string' && x.date && typeof x.note === 'string' && x.note)
+		|| !entries(doc.assets.accounts, 'a', (x) => Number.isFinite(x.balance) && ACCOUNT_KINDS.includes(x.kind))
+		|| !entries(doc.assets.holdings, 'h', (x) => Number.isFinite(x.shares) && price(x.costPrice) && price(x.price)
+			&& (x.openDate === null || DATE_RE.test(x.openDate)))) {
+		throw new StoreError('data.json 条目或编号不符合当前格式，请检查原文件');
 	}
-	if (Array.isArray(assets.holdings)) {
-		profile.assets.holdings = assets.holdings.filter(isEntry).map((x) => ({
-			...x, shares: num(x.shares), costPrice: num(x.costPrice), price: num(x.price),
-			openDate: /^\d{4}-\d{2}-\d{2}$/.test(String(x.openDate ?? '')) ? x.openDate : null,
-		}));
-	}
-	// 画像：sections 只留「有字符串 id 且 title/content 至少一项是字符串」的对象并收敛字段类型；
-	// history 只留「date/note 均为字符串」的对象。畸形元素丢弃，其余原样保留。
-	const portrait = (doc.profile !== null && typeof doc.profile === 'object' && !Array.isArray(doc.profile))
-		? doc.profile : null;
-	if (portrait !== null && Array.isArray(portrait.sections)) {
-		profile.profile.sections = portrait.sections.filter(isEntry)
-			.filter((x) => typeof x.id === 'string' && x.id !== '')
-			.filter((x) => typeof x.title === 'string' || typeof x.content === 'string')
-			.map((x) => ({
-				id: x.id,
-				title: typeof x.title === 'string' ? x.title : '',
-				content: typeof x.content === 'string' ? x.content : '',
-				updatedAt: typeof x.updatedAt === 'string' ? x.updatedAt : '',
-			}))
-			.filter((x) => x.title !== '' || x.content !== '');
-	}
-	if (portrait !== null && Array.isArray(portrait.history)) {
-		profile.profile.history = portrait.history.filter(isEntry)
-			.filter((x) => typeof x.date === 'string' && x.date !== '' && typeof x.note === 'string' && x.note !== '')
-			.map((x) => ({ date: x.date, note: x.note }));
-	}
-	if (doc.meta !== null && typeof doc.meta === 'object') {
-		if (doc.meta.idSeq !== null && typeof doc.meta.idSeq === 'object' && !Array.isArray(doc.meta.idSeq)) {
-			profile.meta.idSeq = doc.meta.idSeq;
-		}
-		if (typeof doc.meta.createdAt === 'string') profile.meta.createdAt = doc.meta.createdAt;
-		if (typeof doc.meta.updatedAt === 'string') profile.meta.updatedAt = doc.meta.updatedAt;
-	}
-	return profile;
+	return doc;
 }
 
-/**
- * 读取档案。文件缺失 → 空白档案。文件存在但读不了 / JSON 解析失败时分两种口径：
- * lenient（读路径）写一行 stderr 后返回空白档案，面板与 list 工具仍可降级展示；
- * strict（写路径）抛 StoreError——绝不把「加载失败的空档案」写回磁盘覆盖真实数据。
- */
-function readProfile(mode) {
-	const file = dataFile();
-	let raw;
-	try {
-		raw = readFileSync(file, 'utf8');
-	} catch (err) {
-		if (!existsSync(file)) return emptyProfile();
-		process.stderr.write(`dsh-myinfo: data.json unreadable (${err?.message ?? err})\n`);
-		if (mode === 'strict') {
-			throw new StoreError('data.json 读取失败；为避免空档案覆盖真实数据，本次写入已拒绝，请先检查该文件');
-		}
-		return emptyProfile();
-	}
-	try {
-		return normalizeProfile(JSON.parse(raw));
-	} catch {
-		process.stderr.write('dsh-myinfo: data.json is not valid JSON\n');
-		if (mode === 'strict') {
-			throw new StoreError('data.json 已损坏（JSON 解析失败）；为避免空档案覆盖真实数据，本次写入已拒绝，请先修复或从 .bak 备份恢复');
-		}
-		return emptyProfile();
-	}
-}
-
-/** 读取档案；文件缺失或损坏时返回空白档案（损坏会写一行 stderr 提示）。 */
 export function loadProfile() {
-	return readProfile('lenient');
-}
-
-function writeFileMode(file, content, mode) {
-	writeFileSync(file, content, mode === undefined ? undefined : { mode });
-	if (mode !== undefined) chmodSync(file, mode);
+	try {
+		return checkProfile(JSON.parse(readFileSync(dataFile(), 'utf8')));
+	} catch (error) {
+		if (error.code === 'ENOENT') return emptyProfile();
+		if (error instanceof StoreError) throw error;
+		throw new StoreError('data.json 损坏或读取失败，请检查原文件');
+	}
 }
 
 /** 原子替换保存：临时文件 + rename，崩溃不会留下半截 JSON。 */
-export function saveProfile(profile) {
+function saveProfile(profile) {
 	const file = dataFile();
 	const dir = dirname(file);
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const tmp = join(dir, '.data.json.tmp');
-	writeFileMode(tmp, JSON.stringify(profile, null, '\t') + '\n', 0o600);
+	writeFileSync(tmp, JSON.stringify(profile, null, '\t') + '\n', { mode: 0o600 });
+	chmodSync(tmp, 0o600);
 	// fsync 数据文件后再 rename：掉电时 rename 不会跑在数据落盘之前。
 	const fd = openSync(tmp, 'r+');
 	try { fsyncSync(fd); } finally { closeSync(fd); }
@@ -203,14 +133,9 @@ export function saveProfile(profile) {
 	} catch { /* 目录 fsync 不可用则跳过 */ }
 }
 
-/**
- * 在一次加载-保存事务里变更档案。fn(profile) 的返回值作为结果透传；
- * fn 抛错则不落盘。加载走 strict 口径：文件存在但损坏时直接抛错而不是
- * 用空档案继续（否则第一次写入就会把真实数据整个抹掉）。每一次成功变更
- * 都会刷新 meta.updatedAt 并通知订阅者。
- */
+// The returned profile is the exact snapshot saved by this transaction.
 export function mutate(fn) {
-	const profile = readProfile('strict');
+	const profile = loadProfile();
 	const result = fn(profile);
 	profile.meta.updatedAt = new Date().toISOString();
 	saveProfile(profile);
@@ -503,19 +428,15 @@ export function ageOf(birthDate) {
 }
 
 function holdingValue(holding) {
-	const price = (holding.price === null || holding.price === undefined) ? holding.costPrice : holding.price;
-	if (price === null || price === undefined) return 0;
-	return Math.round((Number(holding.shares) || 0) * Number(price) * 100) / 100;
+	return Math.round(holding.shares * (holding.price ?? holding.costPrice ?? 0) * 100) / 100;
 }
 
 /**
  * 资产汇总：按币种聚合银行/支付/股票账户余额与持仓市值。
  * grand = 三类账户余额 + 持仓市值（各分量同时返回，UI 可分开呈现）。
  */
-export function assetsView(assets) {
-	const accounts = Array.isArray(assets?.accounts) ? assets.accounts : [];
-	const holdings = Array.isArray(assets?.holdings) ? assets.holdings : [];
-	const totals = {};
+export function assetsView({ accounts, holdings }) {
+	const totals = Object.create(null);
 	const ensure = (currency) => {
 		if (totals[currency] === undefined) {
 			totals[currency] = { bank: 0, pay: 0, stock: 0, holdings: 0, grand: 0 };
@@ -524,9 +445,9 @@ export function assetsView(assets) {
 	};
 	for (const account of accounts) {
 		const bucket = ensure(account.currency || 'CNY');
-		if (account.kind === 'bank') bucket.bank += account.balance ?? 0;
-		else if (account.kind === 'pay') bucket.pay += account.balance ?? 0;
-		else if (account.kind === 'stock') bucket.stock += account.balance ?? 0;
+		if (account.kind === 'bank') bucket.bank += account.balance;
+		else if (account.kind === 'pay') bucket.pay += account.balance;
+		else if (account.kind === 'stock') bucket.stock += account.balance;
 	}
 	for (const holding of holdings) {
 		// 持仓市值默认记 CNY；非 A 股账户请在账户余额里体现币种。
@@ -539,15 +460,15 @@ export function assetsView(assets) {
 		bucket.holdings = Math.round(bucket.holdings * 100) / 100;
 		bucket.grand = Math.round((bucket.bank + bucket.pay + bucket.stock + bucket.holdings) * 100) / 100;
 	}
-	return { totals, accountCount: accounts.length, holdingCount: holdings.length };
+	return { totals: { ...totals }, accountCount: accounts.length, holdingCount: holdings.length };
 }
 
 /** 事项视图：status==='open' 排前；其余按开始节点倒序，空开始垫底。附派生 nextStage。 */
 function matterViewEntry(entry) {
-	const stages = Array.isArray(entry.stages) ? entry.stages : [];
+	const { stages } = entry;
 	const nextStage = stages.find((stage) => !stage.done) ?? null;
 	const pending = stages.filter((stage) => !stage.done).length;
-	return { ...entry, stages, nextStage, pendingStages: pending };
+	return { ...entry, nextStage, pendingStages: pending };
 }
 
 /** 全档案视图：面板 GET 返回这个（含派生字段，不含内部约定）。 */
@@ -555,7 +476,7 @@ export function profileView(profile) {
 	const career = [...profile.career].sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
 	const reflections = [...profile.reflections].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 	const rank = (m) => (m.status === 'open' ? 0 : 1);
-	const matters = [...(profile.matters ?? [])].sort((a, b) =>
+	const matters = [...profile.matters].sort((a, b) =>
 		(rank(a) - rank(b))
 		|| String(b.start ?? '').localeCompare(String(a.start ?? '')),
 	);
@@ -566,12 +487,12 @@ export function profileView(profile) {
 		reflections,
 		matters: matters.map(matterViewEntry),
 		profile: {
-			sections: [...(profile.profile?.sections ?? [])],
+			sections: [...profile.profile.sections],
 			// 时间线按日期倒序（与感悟一致），磁盘上保持追加顺序。
-			history: [...(profile.profile?.history ?? [])].sort((a, b) =>
+			history: [...profile.profile.history].sort((a, b) =>
 				String(b.date).localeCompare(String(a.date))),
 		},
-		attachments: [...(profile.attachments ?? [])].sort((a, b) =>
+		attachments: [...profile.attachments].sort((a, b) =>
 			String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))),
 		assets: {
 			...profile.assets,

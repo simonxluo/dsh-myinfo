@@ -118,15 +118,25 @@ await rejects(() => career.execute({ action: 'update', entry: { company: 'X', ti
 // 金额超范围被拒绝
 await rejects(() => assets.execute({ action: 'save-account', account: { kind: 'bank', name: '巨款', balance: 1e13 } }), /范围/);
 
-// 读路径兜底：数组元素与字符串数字被收敛
-const dataPath = join(dir, 'integrations', 'dsh-myinfo', 'data.json');
-const doc = JSON.parse(readFileSync(dataPath, 'utf8'));
-doc.career.push(['not', 'an', 'object']);
-doc.assets.accounts.push({ id: 'a99', kind: 'bank', name: '手改', balance: '12345.6' });
-writeFileSync(dataPath, JSON.stringify(doc));
-const dirty = await assets.execute({ action: 'get' });
-equal(dirty.assets.accounts.some((x) => x.id === 'a99' && x.balance === 12345.6), true, 'string balance coerced');
-equal(dirty.career.some((x) => Array.isArray(x)), false, 'array entries dropped');
+// Unsupported files must never be rewritten by an unrelated edit.
+const dataPath = store.dataFile();
+const before = readFileSync(dataPath, 'utf8');
+for (const invalidate of [
+	(doc) => { doc.version = 2; },
+	(doc) => { doc.career.push([]); },
+	(doc) => { doc.assets.accounts[0].balance = '12345.6'; },
+	(doc) => { doc.meta.idSeq.c = 0; },
+	(doc) => { doc.career.push(doc.career[0]); },
+]) {
+	const doc = JSON.parse(before);
+	invalidate(doc);
+	const raw = JSON.stringify(doc);
+	writeFileSync(dataPath, raw);
+	await rejects(() => assets.execute({ action: 'get' }), store.StoreError);
+	await rejects(() => identity.execute({ action: 'patch', patch: { name: 'test' } }), store.StoreError);
+	equal(readFileSync(dataPath, 'utf8'), raw);
+}
+writeFileSync(dataPath, before);
 
 // render 回归：add 动作返回 {id, action, profile} 包装，渲染入口必须能解包
 const addRender = await career.execute({ action: 'add', entry: { company: 'R公司', title: 'T', startDate: '2023' } });
@@ -166,8 +176,9 @@ equal(sAndMiss.total, 0, 'AND semantics: one missing term misses');
 const sScoped = await search.execute({ query: '银行', categories: ['holdings'] });
 equal(sScoped.counts.holdings, 1, 'scoped search finds the holding');
 equal(sScoped.counts.accounts, 0, 'category filter excludes 银行 A');
+await assets.execute({ action: 'save-account', account: { kind: 'bank', name: '备用', balance: 10 } });
 const sAll = await search.execute({ query: '银行' });
-// 银行 A命中名称；脏读测试塞入的 a99「手改」是 bank 类型，类型标签「银行卡」同样含关键词——按类型也应可搜到。
+// 银行 A命中名称；「备用」是 bank 类型，类型标签「银行卡」同样含关键词——按类型也应可搜到。
 equal(sAll.counts.accounts, 2, 'unscoped search finds both bank-kind accounts (name + kind-label matches)');
 await rejects(() => search.execute({ query: '   ' }), /不能为空/);
 await rejects(() => search.execute({ query: 'x', categories: ['nope'] }), /categories/);
@@ -176,20 +187,19 @@ if (!sText.includes('张三') || !sText.includes('个人档案搜索')) {
 	throw new Error('personal_search render should mention the query keyword and title');
 }
 
-// --- v0.8.0 dataFile 配置 + 迁移 ---
+// --- v0.8.0 dataFile 配置隔离 ---
 const cfgFile = join(dir, 'sync-mount-like', 'dsh-myinfo', 'data.json');
 store.setDataFile(cfgFile);
 if (!store.dataFile().includes('sync-mount-like')) throw new Error('configured dataFile should win over default');
 await identity.execute({ action: 'patch', patch: { name: '李配置' } });
 equal(JSON.parse(readFileSync(cfgFile, 'utf8')).identity.name, '李配置', 'write lands in configured file');
-equal(store.migrateToConfiguredFile(), false, 'migration is a no-op when target exists');
 store.setDataFile('');
-if (!store.dataFile().includes('integrations')) throw new Error('reset to default path');
-const migratedTarget = join(dir, 'migrated', 'data.json');
-store.setDataFile(migratedTarget);
-equal(store.migrateToConfiguredFile(), true, 'legacy file migrates to configured path');
-equal(JSON.parse(readFileSync(migratedTarget, 'utf8')).identity.name, '张三', 'migration copies the legacy file content');
-if (!existsSync(join(dir, 'integrations', 'dsh-myinfo', 'data.json.migrated'))) throw new Error('legacy file renamed to .migrated');
+equal(store.loadProfile().identity.name, '张三');
+const other = join(dir, 'other', 'data.json');
+store.setDataFile(other);
+equal(store.loadProfile().identity.name, '');
+equal(existsSync(other), false);
+equal(existsSync(dataPath), true);
 store.setDataFile('');
 
 // --- v0.4.x 主题修复回归：parseColorLuminance + autoDark 关键结构 ---

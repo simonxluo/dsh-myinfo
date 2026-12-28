@@ -12,7 +12,7 @@ import Schema from '@deepseek-ai/schemastery';
 import { buildTools } from './tools.js';
 import { installPanelWeb } from './panel.js';
 import { createQuotePoller } from './quotes.js';
-import { migrateToConfiguredFile, setDataFile } from './store.js';
+import { setDataFile } from './store.js';
 
 export const inject = ['tools'];
 
@@ -32,7 +32,6 @@ export const Config = Schema.object({
 export function apply(ctx, rowConfig) {
 	const cfg = rowConfig ?? {};
 	setDataFile(cfg.dataFile ?? '');
-	try { migrateToConfiguredFile(); } catch (e) { ctx.logger?.warn?.('dsh-myinfo data migration failed'); }
 	for (const definition of buildTools()) {
 		ctx.effect(() => ctx.tools.register(definition));
 	}

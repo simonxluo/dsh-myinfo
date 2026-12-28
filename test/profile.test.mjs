@@ -1,8 +1,6 @@
 /**
  * dsh-myinfo 画像（profile）自测（node test/profile.test.mjs）
- * 用临时 DSH_HOME，不触碰真实档案。覆盖：缺 profile 键兜底、upsert-section
- * 按标题新增/整体更新、delete-section、add-history 与倒序视图、读路径畸形
- * 收敛、不破坏旧键、损坏防护（mutate 拒绝覆盖坏 JSON）、渲染与客户端锚点。
+ * 临时档案验证画像、历史、渲染和损坏文件保护。
  */
 import { equal, rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,18 +18,18 @@ if (profile === undefined) throw new Error('personal_profile tool missing');
 const identity = byName.get('personal_identity');
 const dataPath = join(dir, 'integrations', 'dsh-myinfo', 'data.json');
 
-// --- 前置：一份没有 profile 键的「旧版本」档案 ---
 await identity.execute({ action: 'patch', patch: { name: '测试', residence: '某市' } });
 await byName.get('personal_career').execute({ action: 'add', entry: { company: 'Acme', title: '工程师', startDate: '2024-01' } });
 const doc = JSON.parse(readFileSync(dataPath, 'utf8'));
-delete doc.profile; // 模拟旧版本写入的数据文件
-writeFileSync(dataPath, JSON.stringify(doc, null, '\t') + '\n');
-
-// --- 缺字段兜底：get 正常返回空白画像，其余键不受影响 ---
-const view1 = await profile.execute({ action: 'get' });
-equal(Array.isArray(view1.profile.sections), true, 'sections 兜底为数组');
-equal(view1.profile.history.length, 0, 'history 兜底为空数组');
-equal(view1.identity.name, '测试', 'identity 原样保留');
+equal(doc.profile.sections.length, 0);
+equal(doc.profile.history.length, 0);
+const incomplete = { ...doc };
+delete incomplete.profile;
+writeFileSync(dataPath, JSON.stringify(incomplete));
+await rejects(() => profile.execute({ action: 'get' }), /结构/);
+await rejects(() => identity.execute({ action: 'patch', patch: { name: '覆盖' } }), /结构/);
+equal(readFileSync(dataPath, 'utf8'), JSON.stringify(incomplete));
+writeFileSync(dataPath, JSON.stringify(doc));
 
 // --- upsert-section：新增 → s1；同标题整体更新（不重复） ---
 const add1 = await profile.execute({ action: 'upsert-section', title: '性格', content: '聪明，模式迁移快。' });
@@ -79,31 +77,20 @@ equal(after.meta.idSeq.s >= 2, true, 'section id 水位线落盘（防删后复�
 equal(after.profile.sections.length, 2, '落盘的 profile.sections 与视图一致');
 if (readFileSync(dataPath, 'utf8').includes('\n  "profile"')) throw new Error('落盘缩进应保持 TAB（与现状一致）');
 
-// --- 读路径兜底：手改的畸形 sections/history 元素被收敛，合法项保留 ---
-after.profile = {
-	sections: [{ id: 's9', title: '手改', content: 'ok' }, 'junk', { no: 'id' }, { id: 's10' }],
-	history: [{ date: '2026-01-01', note: 'n' }, 42, { date: '', note: 'x' }],
-};
-writeFileSync(dataPath, JSON.stringify(after, null, '\t') + '\n');
-const dirty = await profile.execute({ action: 'get' });
-equal(dirty.profile.sections.length, 1, '无 title/content 的 section 被丢弃');
-equal(dirty.profile.sections[0].id, 's9');
-equal(dirty.profile.history.length, 1, '空 date 的 history 条目被丢弃');
+// Malformed records cannot silently disappear on the next write.
+for (const corrupt of [
+	'{ not json',
+	JSON.stringify({ ...after, profile: { ...after.profile, sections: ['junk'] } }),
+	JSON.stringify({ ...after, profile: { ...after.profile, history: [{ date: '', note: 'x' }] } }),
+]) {
+	writeFileSync(dataPath, corrupt);
+	await rejects(() => profile.execute({ action: 'get' }), /损坏|格式/);
+	await rejects(() => identity.execute({ action: 'patch', patch: { name: '覆盖' } }), /损坏|格式/);
+	equal(readFileSync(dataPath, 'utf8'), corrupt);
+}
 
-// --- 损坏防护：JSON 解析失败时读路径降级、写路径拒绝且不覆盖 ---
-const corrupt = '{ not json';
-writeFileSync(dataPath, corrupt);
-const lenient = await profile.execute({ action: 'get' });
-equal(lenient.profile.sections.length, 0, '读路径降级为空档案（lenient）');
-await rejects(
-	() => identity.execute({ action: 'patch', patch: { name: '覆盖' } }),
-	/损坏|读取失败/,
-	'mutate 走 strict：坏 JSON 上拒绝写入',
-);
-equal(readFileSync(dataPath, 'utf8'), corrupt, '损坏文件原字节未被覆盖');
-
-// --- id 水位线：删除最大 id 的 section 后不复用 ---
-writeFileSync(dataPath, JSON.stringify(after, null, '\t') + '\n');
+after.meta.idSeq.s = 9;
+writeFileSync(dataPath, JSON.stringify(after));
 const sNext = await profile.execute({ action: 'upsert-section', title: '维度', content: 'x' });
 const seqOf = (id) => Number(/^s(\d+)$/.exec(id)?.[1] ?? 0);
 equal(seqOf(sNext.id) > 9, true, `新 section id 应大于 s9，实际 ${sNext.id}`);
@@ -112,7 +99,7 @@ equal(seqOf(sNext.id) > 9, true, `新 section id 应大于 s9，实际 ${sNext.i
 const rendered = (await profile.output.render)({}, await profile.execute({ action: 'get' }));
 equal(rendered[0].type, 'text');
 if (!rendered[0].text.includes('### 画像')) throw new Error('render 应含画像标题');
-if (!rendered[0].text.includes('手改')) throw new Error('render 应含维度内容');
+if (!rendered[0].text.includes('维度')) throw new Error('render 应含维度内容');
 const renderedAdd = (await profile.output.render)({}, await profile.execute({ action: 'upsert-section', title: '维度', content: 'y' }));
 if (!renderedAdd[0].text.includes('### 画像')) throw new Error('包装输出（{id,action,profile}）也应解包渲染');
 
@@ -133,7 +120,7 @@ equal(hostChecks, 5, `全部 HTTP 路由都应校验 Host 头，实际 ${hostChe
 const clientSrc = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 if (!clientSrc.includes('"tab.profile"')) throw new Error('profile tab locale missing');
 if (!clientSrc.includes('function ProfileTab')) throw new Error('ProfileTab missing');
-if (!clientSrc.includes('dsh-myinfo/profile')) throw new Error('client 应拉取 profile 路由');
+if (clientSrc.includes('dsh-myinfo/profile')) throw new Error('画像页签应复用面板快照');
 if (!clientSrc.includes('"f.reflectionContent"')) throw new Error('f.reflectionContent 补键 missing');
 
 rmSync(dir, { recursive: true, force: true });

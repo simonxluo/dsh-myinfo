@@ -20,7 +20,7 @@ function localeToLang(active) {
 	for (const lang of ["zh", "en"]) if (tag.indexOf(lang) === 0) return lang;
 	return "zh";
 }
-var relocalize = null;
+const localeListeners = new Set();
 /**
  * 读取「可选」服务：只走 ctx.get(name)。
  * cordis 的属性访问会强制要求该服务写进 inject 列表，否则抛
@@ -39,7 +39,7 @@ function localeServiceOf(ctx) {
 function subscribeLocale(ctx) {
 	const service = localeServiceOf(ctx);
 	if (!service || typeof service.getSnapshot !== "function") return () => {};
-	const apply2 = () => { UI_LANG = localeToLang(service.getSnapshot().active); if (relocalize) relocalize(); };
+	const apply2 = () => { UI_LANG = localeToLang(service.getSnapshot().active); for (const update of localeListeners) update(); };
 	apply2();
 	if (typeof service.subscribe === "function") return service.subscribe(apply2);
 	return () => {};
@@ -256,12 +256,11 @@ async function api(action, payload) {
 
 // ---------------------------------------------------------------------------
 // 实时行情（/_dsh/dsh-myinfo/quotes）：多订阅者共享一个轮询循环。
-// 盘中 3s（免费快照源的实际极限），休市/页面隐藏时降到 15s；失败保留上次快照。
+// 盘中 3s，休市 15s，后台暂停；失败保留上次快照。
 // ---------------------------------------------------------------------------
 
 const QUOTES_ROUTE = "_dsh/dsh-myinfo/quotes";
 const ATTACH_ROUTE = "_dsh/dsh-myinfo/attachment";
-const PROFILE_ROUTE = "_dsh/dsh-myinfo/profile";
 
 const quoteHub = { state: { quotes: null, meta: null }, subs: new Set(), timer: 0, inFlight: false };
 
@@ -272,31 +271,37 @@ function quoteHubNotify() {
 }
 
 function quoteHubSchedule(ms) {
-	if (quoteHub.timer) return;
+	if (quoteHub.timer || quoteHub.inFlight || !quoteHub.subs.size || document.hidden) return;
 	quoteHub.timer = window.setTimeout(quoteHubTick, ms);
+}
+
+function quoteVisibility() {
+	window.clearTimeout(quoteHub.timer);
+	quoteHub.timer = 0;
+	if (document.hidden || !quoteHub.subs.size) quoteHub.controller?.abort();
+	else quoteHubSchedule(0);
 }
 
 async function quoteHubTick() {
 	quoteHub.timer = 0;
-	if (quoteHub.subs.size === 0) return;
-	if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-		quoteHubSchedule(15000);
-		return;
-	}
-	if (!quoteHub.inFlight) {
-		quoteHub.inFlight = true;
-		try {
-			const res = await fetch(QUOTES_ROUTE, { credentials: "same-origin" });
-			const body = await res.json();
-			if (res.ok && body.ok) {
-				quoteHub.state = { quotes: (body.value && body.value.quotes) || {}, meta: body.value || null };
-				quoteHubNotify();
-			}
-		} catch (e) { /* 保留上次快照，下一轮再试 */ } finally {
-			quoteHub.inFlight = false;
+	if (quoteHub.inFlight || !quoteHub.subs.size || document.hidden) return;
+	quoteHub.inFlight = true;
+	const controller = new AbortController();
+	quoteHub.controller = controller;
+	const timeout = window.setTimeout(() => controller.abort(), 8000);
+	try {
+		const res = await fetch(QUOTES_ROUTE, { credentials: "same-origin", signal: controller.signal });
+		const body = await res.json();
+		if (res.ok && body.ok && !controller.signal.aborted && quoteHub.subs.size) {
+			quoteHub.state = { quotes: body.value?.quotes || {}, meta: body.value || null };
+			quoteHubNotify();
 		}
+	} catch { /* Keep the last confirmed prices. */ } finally {
+		window.clearTimeout(timeout);
+		quoteHub.inFlight = false;
+		quoteHub.controller = null;
+		quoteHubSchedule(quoteHub.state.meta?.live ? 3000 : 15000);
 	}
-	quoteHubSchedule(quoteHub.state.meta && quoteHub.state.meta.live ? 3000 : 15000);
 }
 
 /** 订阅实时行情；enabled=false 时不参与轮询并返回空。 */
@@ -306,8 +311,19 @@ function useLiveQuotes(enabled) {
 		if (!enabled) return undefined;
 		const fn = (s) => setState(s);
 		quoteHub.subs.add(fn);
-		if (quoteHub.subs.size === 1) quoteHubSchedule(100);
-		return () => { quoteHub.subs.delete(fn); };
+		setState(quoteHub.state);
+		if (quoteHub.subs.size === 1) {
+			document.addEventListener("visibilitychange", quoteVisibility);
+			quoteHubSchedule(100);
+		}
+		return () => {
+			quoteHub.subs.delete(fn);
+			if (!quoteHub.subs.size) {
+				document.removeEventListener("visibilitychange", quoteVisibility);
+				quoteVisibility();
+				quoteHub.state = { quotes: null, meta: null };
+			}
+		};
 	}, [enabled]);
 	return enabled ? state : { quotes: null, meta: null };
 }
@@ -385,7 +401,8 @@ const STYLE_CSS = ""
 + ".dmi-scope.dmi-force-light.dmi-page,.dmi-scope.dmi-force-dark.dmi-page,"
 + ".dmi-scope.dmi-force-light.dmi-dockpage,.dmi-scope.dmi-force-dark.dmi-dockpage{background:var(--dmi-bg-elev)}"
 + ".dmi-scope.dmi-force-light .dmi-root,.dmi-scope.dmi-force-dark .dmi-root{background:var(--dmi-bg-elev);border-radius:14px}"
-+ ".dmi-scope *{box-sizing:border-box}"
++ ".dmi-scope *{box-sizing:border-box}.dmi-scope{min-width:0;overflow-wrap:anywhere}"
++ "@media(max-width:540px){.dmi-scope .dmi-btn,.dmi-scope .dmi-seg button{min-height:36px}.dmi-scope :is(input,textarea,select){font-size:16px}}"
 // —— 通用控件：按钮（实心 / 浅色 / 纯文字）、输入、分段控件 ——
 + ".dmi-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 16px;font-size:13px;font-weight:500;border-radius:999px;cursor:pointer;border:none;background:var(--dmi-fill);color:var(--dmi-text);transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease),opacity .16s var(--dmi-ease);white-space:nowrap;font-family:inherit}"
 + ".dmi-btn:hover:not(:disabled){background:var(--dmi-fill-2)}"
@@ -457,12 +474,12 @@ const STYLE_CSS = ""
 + ".dmi-table th{font-size:11px;color:var(--dmi-text-3);font-weight:500;text-transform:none}"
 + ".dmi-section-title{font-weight:600;margin:10px 0 4px;font-size:14px}"
 // —— 主面板（main keyed slot）页面 ——
-+ ".dmi-page{container-type:inline-size;height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:28px 32px 40px;scrollbar-width:thin}"
++ ".dmi-page{box-sizing:border-box;width:100%;container-type:inline-size;height:100%;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:clamp(14px,4vw,28px) clamp(12px,4vw,32px) 40px;scrollbar-width:thin}"
 + ".dmi-page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:18px}"
-+ ".dmi-page-title{font-size:28px;font-weight:700;margin:0}"
++ ".dmi-page-title{font-size:clamp(20px,5vw,28px);font-weight:700;margin:0}"
 + ".dmi-page-sub{color:var(--dmi-text-2);font-size:13px;margin-top:4px}"
 // —— 浮窗（shell.overlay，position:fixed 自绘） ——
-+ ".dmi-ov{position:fixed;right:20px;bottom:20px;z-index:9990;pointer-events:auto;font-variant-numeric:tabular-nums}"
++ ".dmi-ov{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));z-index:9990;pointer-events:auto;font-variant-numeric:tabular-nums}"
 + ".dmi-ov-pill{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease);user-select:none}"
 // hover 只换背景 token，不位移；按压给缩放反馈。
 + ".dmi-ov-pill:hover{background:color-mix(in srgb,var(--dmi-text) 6%,var(--dmi-bg))}"
@@ -470,9 +487,9 @@ const STYLE_CSS = ""
 + ".dmi-ov-pill b{font-size:15px}"
 + ".dmi-ov-dot{width:8px;height:8px;border-radius:50%;background:var(--dmi-green);flex:none}"
 // 速览卡：不透明表面（--dmi-bg = 宿主 --dsw-alias-bg-overlay）+ 边框（--dmi-sep = --dsw-alias-border-l1），无毛玻璃。
-+ ".dmi-ov-card{width:328px;border-radius:22px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);overflow:hidden;color:var(--dmi-text);display:flex;flex-direction:column;animation:dmi-ov-in .28s var(--dmi-ease)}"
++ ".dmi-ov-card{width:min(328px,calc(100vw - 28px - env(safe-area-inset-right)));max-height:calc(100dvh - 36px - env(safe-area-inset-bottom));border-radius:22px;background:var(--dmi-bg);border:1px solid var(--dmi-sep);box-shadow:var(--dmi-shadow);overflow:hidden;color:var(--dmi-text);display:flex;flex-direction:column;animation:dmi-ov-in .28s var(--dmi-ease)}"
 + "@keyframes dmi-ov-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}"
-+ ".dmi-ov-head{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}"
++ ".dmi-ov .dmi-ov-card{overflow:auto;overscroll-behavior:contain}.dmi-ov-head{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}"
 + ".dmi-ov-title{font-weight:600;font-size:13px;flex:1}"
 + ".dmi-ov-x{border:none;background:var(--dmi-fill);color:var(--dmi-text-2);width:22px;height:22px;padding:0;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .16s var(--dmi-ease),color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
 + ".dmi-ov-x:hover{background:var(--dmi-fill-2);color:var(--dmi-text)}"
@@ -508,6 +525,7 @@ const STYLE_CSS = ""
 + ".dmi-cardnav-stat{font-size:17px;font-weight:700;white-space:normal;overflow-wrap:anywhere;--dmi-lines:2;max-width:100%}"
 + ".dmi-cardnav-stat.is-empty{color:var(--dmi-text-3);font-weight:500;font-size:14px}"
 + ".dmi-cardnav-sub{font-size:12px;color:var(--dmi-text-3);white-space:normal;overflow-wrap:anywhere;--dmi-lines:2;max-width:100%}"
++ "@container (max-width:607px){.dmi-cards{grid-template-columns:minmax(0,1fr);gap:10px}.dmi-cardnav{flex-direction:row;align-items:center;gap:12px;padding:13px 32px 13px 13px;border-radius:14px;box-shadow:0 1px 2px rgb(0 0 0 / 4%)}.dmi-cardnav-ico{margin:0;width:34px;height:34px}.dmi-cardnav-body{flex:1;min-width:0;gap:2px}.dmi-cardnav-stat{font-size:15px}.dmi-cardnav-sub,.dmi-cardnav-stat.is-empty{color:var(--dmi-text-2)}.dmi-cardnav .dmi-cardnav-chev{right:10px}}"
 + ".dmi-cardnav-chev{position:absolute;top:50%;right:15px;transform:translateY(-50%);color:var(--dmi-text-3);display:inline-flex}"
 + ".dmi-detail-head{display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap;animation:dmi-detail-in .26s var(--dmi-ease)}"
 + ".dmi-back{display:inline-flex;align-items:center;gap:3px;padding:6px 13px 6px 9px;border-radius:999px;border:none;background:var(--dmi-fill);color:var(--dmi-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;transition:background-color .16s var(--dmi-ease),transform .16s var(--dmi-ease)}"
@@ -575,7 +593,7 @@ function ensureStyle() {
 
 
 // ---------------------------------------------------------------------------
-// 外观：手动深浅切换（localStorage 持久化）；未手动选择时自动判定（dsw 亮度实算 > theme id 启发 > 系统偏好）
+// 外观：手动深浅切换（localStorage 持久化）；未手动选择时自动判定（dsw 亮度实算 > active.colorScheme > 系统偏好）
 // ---------------------------------------------------------------------------
 
 const THEME_KEY = "dsh-myinfo.theme"; // "light" | "dark" | 无（自动）
@@ -673,7 +691,7 @@ function parseColorLuminance(css) {
 }
 
 /** 自动明暗判定链：① 宿主 --dsw-alias-bg-base 实算亮度（L < 0.5 判深）
- *  ② theme 服务 id 启发（含 dark 判深；light/day/default 前缀才判浅，未识别 id 不强制浅色）
+ *  ② 宿主 theme 快照 active.colorScheme
  *  ③ 系统 prefers-color-scheme。手动覆盖（force-*）在 scopeClassOf 中优先于本链。 */
 function autoDark(ctx) {
 	// ① dsw token 实算：宿主把 --dsw-alias-* 定义在 body（body{} 与 body[data-ds-dark-theme]{}，
@@ -690,21 +708,12 @@ function autoDark(ctx) {
 			}
 		}
 	} catch (e) { /* 落到 theme 快照判定 */ }
-	// ② theme 快照判定：active.colorScheme 优先，旧式 id 启发兜底（未识别 id 不再一律强制浅色）。
+	// ② ThemeSnapshot.active.colorScheme
 	try {
-		const theme = (ctx && ctx.theme) || (typeof ctx.get === "function" ? ctx.get("theme") : undefined);
-		if (theme && typeof theme.getTheme === "function") {
-			const snap = theme.getTheme();
-			// 宿主快照的权威判据是 active.colorScheme（'dark'/'light'），系统解析在上游完成；
-			// 顶层 dark/id/themeId 字段在真实 ThemeSnapshot 中并不存在。
-			if (snap && snap.active && snap.active.colorScheme === "dark") return true;
-			if (snap && snap.active && snap.active.colorScheme === "light") return false;
-			if (snap && snap.dark === true) return true;
-			const id = String((snap && (snap.id || snap.themeId)) || "").toLowerCase();
-			if (id !== "") {
-				if (id.indexOf("dark") >= 0) return true;
-				if (/^(light|day|default)/.test(id)) return false;
-			}
+		const theme = ctx?.theme ?? ctx?.get?.("theme");
+		const snap = theme?.getTheme?.();
+		if (snap?.active?.colorScheme === "dark" || snap?.active?.colorScheme === "light") {
+			return snap.active.colorScheme === "dark";
 		}
 	} catch (e) { /* 回退系统偏好 */ }
 	// ③ 系统偏好。
@@ -804,35 +813,66 @@ function OverlaySwitch(props) {
 // 共享数据流：面板 API 的加载/提交（设置页、主面板、浮窗共用）
 // ---------------------------------------------------------------------------
 
+// Coalesce only simultaneous reads. A completed write invalidates every
+// outstanding read, including reads from another surface of this plugin.
+let panelRead = null;
+let panelEpoch = 0;
+const viewListeners = new Set();
+function readPanel() {
+	if (panelRead) return panelRead;
+	const request = api(undefined).then(value => {
+		if (panelRead === request) for (const update of viewListeners) update(value);
+	}).finally(() => {
+		if (panelRead === request) panelRead = null;
+	});
+	panelRead = request;
+	return request;
+}
+
 function useMyInfoData() {
 	const [view, setView] = useState(null);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const alive = useRef(true);
-	useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+	const pending = useRef(0);
+	useEffect(() => {
+		alive.current = true;
+		viewListeners.add(setView);
+		return () => {
+			alive.current = false;
+			viewListeners.delete(setView);
+			if (!viewListeners.size) { panelRead = null; panelEpoch++; }
+		};
+	}, []);
 	const load = useCallback(async () => {
+		const epoch = panelEpoch;
+		pending.current++;
 		setBusy(true);
 		try {
-			const value = await api(undefined);
-			if (!alive.current) return;
-			setView(value);
-			setError("");
+			await readPanel();
+			if (alive.current && epoch === panelEpoch) setError("");
 		} catch (err) {
-			if (alive.current) setError(t("error.load") + String(err && err.message ? err.message : err));
+			if (alive.current && epoch === panelEpoch) setError(t("error.load") + String(err.message || err));
 		} finally {
-			if (alive.current) setBusy(false);
+			pending.current--;
+			if (pending.current === 0 && alive.current) setBusy(false);
 		}
 	}, []);
 	const post = useCallback(async (action, payload) => {
+		pending.current++;
 		setBusy(true);
 		try {
 			await api(action, payload);
-			await load();
+			panelEpoch++;
+			panelRead = null;
+			if (alive.current) await load();
+			else if (viewListeners.size) await readPanel();
 			return true;
 		} catch (err) {
-			if (alive.current) setError(t("error.save") + String(err && err.message ? err.message : err));
+			if (alive.current) setError(t("error.save") + String(err.message || err));
 		} finally {
-			if (alive.current) setBusy(false);
+			pending.current--;
+			if (pending.current === 0 && alive.current) setBusy(false);
 		}
 	}, [load]);
 	return { view, error, busy, load, post };
@@ -937,7 +977,7 @@ function fmtWhen(value) {
 function IdentityTab(props) {
 	const { view, post, busy } = props;
 	const [form, setForm] = useState(null);
-	const id = view.identity || {};
+	const id = view.identity;
 	const setF = (key) => (v) => setForm(Object.assign({}, form, { [key]: v }));
 
 	if (form !== null) {
@@ -997,7 +1037,7 @@ function careerFormOf(entry) {
 function CareerTab(props) {
 	const { view, post, busy } = props;
 	const [editing, setEditing] = useState(null); // null | {id: null|string, form: {...}}
-	const career = view.career || [];
+	const career = view.career;
 
 	if (editing !== null) {
 		const f = editing.form;
@@ -1032,7 +1072,7 @@ function CareerTab(props) {
 	return h("div", { className: "dmi-root" },
 		career.length === 0 ? h("div", { className: "dmi-empty" }, t("empty.career")) :
 		h("div", { className: "dmi-grid" }, career.map((entry) => {
-			const salary = entry.salary || {};
+			const salary = entry.salary;
 			return h("div", { key: entry.id, className: "dmi-card" },
 				h("div", { className: "dmi-card-head" },
 					h("span", { className: "dmi-card-title", title: entry.company }, entry.company + " · " + entry.title),
@@ -1071,7 +1111,7 @@ function relationFormOf(entry) {
 function RelationsTab(props) {
 	const { view, post, busy } = props;
 	const [editing, setEditing] = useState(null);
-	const relations = view.relations || [];
+	const relations = view.relations;
 
 	if (editing !== null) {
 		const f = editing.form;
@@ -1105,7 +1145,7 @@ function RelationsTab(props) {
 			h("div", { className: "dmi-kv" },
 				entry.group ? h("span", { className: "dmi-muted" }, entry.group) : null,
 				entry.contact ? h("span", null, entry.contact) : null),
-			(entry.tags || []).length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
+			entry.tags.length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
 			entry.notes ? h(ReadableText, { text: entry.notes }) : null,
 			h("div", { className: "dmi-actions" },
 				h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: relationFormOf(entry) }) }, t("action.edit")),
@@ -1130,7 +1170,7 @@ function reflectionFormOf(entry, todayStr) {
 function ReflectionsTab(props) {
 	const { view, post, busy } = props;
 	const [editing, setEditing] = useState(null);
-	const reflections = view.reflections || [];
+	const reflections = view.reflections;
 	const now = new Date();
 	const todayStr = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
 
@@ -1164,7 +1204,7 @@ function ReflectionsTab(props) {
 				h("div", { className: "dmi-card", style: { marginBottom: "8px" } },
 					h("div", { className: "dmi-card-head" },
 						h("span", { className: "dmi-card-title" }, entry.date + (entry.title ? " 《" + entry.title + "》" : "")),
-						(entry.tags || []).length > 0 ? h("span", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null),
+						entry.tags.length > 0 ? h("span", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null),
 					h(ReadableText, { text: entry.content }),
 					h("div", { className: "dmi-actions" },
 						h(Btn, { size: "sm", onClick: () => setEditing({ id: entry.id, form: reflectionFormOf(entry, todayStr) }) }, t("action.edit")),
@@ -1207,7 +1247,7 @@ function parseStagesText(textValue) {
 function MattersTab(props) {
 	const { view, post, busy } = props;
 	const [editing, setEditing] = useState(null);
-	const matters = view.matters || [];
+	const matters = view.matters;
 
 	if (editing !== null) {
 		const f = editing.form;
@@ -1248,12 +1288,12 @@ function MattersTab(props) {
 			h("div", { className: "dmi-card-head" },
 				h("span", { className: "dmi-card-title" }, entry.title),
 				h(Chip, { tone: entry.status === "open" ? "warn" : entry.status === "done" ? "ok" : "" }, t("status." + entry.status)),
-				(entry.subjects || []).length > 0 ? h("span", { className: "dmi-kv" }, entry.subjects.map((s) => h(Chip, { key: s }, s))) : null),
-			(entry.tags || []).length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
+				entry.subjects.length > 0 ? h("span", { className: "dmi-kv" }, entry.subjects.map((s) => h(Chip, { key: s }, s))) : null),
+			entry.tags.length > 0 ? h("div", { className: "dmi-kv" }, entry.tags.map((tag) => h(Chip, { key: tag }, tag))) : null,
 			h("div", { className: "dmi-muted" },
 				(entry.start || "—") + " → " + (entry.status === "open" ? "…" : (entry.end || t("status." + entry.status)))),
 			entry.content ? h(ReadableText, { text: entry.content }) : null,
-			(entry.stages || []).length > 0 ? h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+			entry.stages.length > 0 ? h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
 				entry.stages.map((stage, i) => h("div", { key: i, className: "dmi-stage" },
 					h("input", { type: "checkbox", "aria-label": stage.label, checked: !!stage.done, onChange: () => post("matter-stage", { id: entry.id, stage: stage.label, done: !stage.done }) }),
 					h("span", { style: { textDecoration: stage.done ? "line-through" : "none", opacity: stage.done ? .55 : 1 } },
@@ -1267,49 +1307,13 @@ function MattersTab(props) {
 }
 
 // ---------------------------------------------------------------------------
-// 页签：画像（sections 卡片 + history 时间线；数据走专用只读路由）
+// 画像与其他页签使用同一份快照，刷新由外层面板统一处理。
 // ---------------------------------------------------------------------------
 
-/** 拉取 /_dsh/dsh-myinfo/profile（与 agent 工具同一份数据）；独立于 useMyInfoData。 */
-function usePortrait() {
-	const [data, setData] = useState(null);
-	const [error, setError] = useState("");
-	const [busy, setBusy] = useState(false);
-	const alive = useRef(true);
-	useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-	const load = useCallback(async () => {
-		setBusy(true);
-		try {
-			const res = await fetch(PROFILE_ROUTE, { credentials: "same-origin" });
-			const body = await res.json();
-			if (!res.ok || !body || !body.ok) {
-				throw new Error((body && body.error && body.error.message) || ("HTTP " + res.status));
-			}
-			if (!alive.current) return;
-			setData(body.value || { sections: [], history: [] });
-			setError("");
-		} catch (err) {
-			if (alive.current) setError(t("error.load") + String(err && err.message ? err.message : err));
-		} finally {
-			if (alive.current) setBusy(false);
-		}
-	}, []);
-	useEffect(() => { load(); }, [load]);
-	return { data, error, busy, load };
-}
-
-function ProfileTab(props) {
-	const { data, error, busy, load } = usePortrait();
-	const sections = (data && data.sections) || [];
-	const history = (data && data.history) || []; // 服务端已按日期倒序
-	if (data === null) {
-		return h("div", { className: "dmi-root" },
-			error !== "" ? h("div", { className: "dmi-error" }, error) : h("div", { className: "dmi-empty" }, "…"),
-			h("div", { className: "dmi-actions" }, h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh"))));
-	}
+function ProfileTab({ view }) {
+	const { sections, history } = view.profile;
 	let lastYear = "";
 	return h("div", { className: "dmi-root" },
-		error !== "" ? h("div", { className: "dmi-error" }, error) : null,
 		sections.length === 0 && history.length === 0
 			? h("div", { className: "dmi-empty" }, t("empty.profile"))
 			: h("div", null,
@@ -1327,9 +1331,7 @@ function ProfileTab(props) {
 							h("div", { className: "dmi-card", style: { marginBottom: "8px" } },
 								h("div", { className: "dmi-card-head" }, h("span", { className: "dmi-card-title" }, entry.date)),
 								h(ReadableText, { text: entry.note })));
-					})) : null),
-		h("div", { className: "dmi-actions" },
-			h(Btn, { size: "sm", busy, onClick: load }, t("action.refresh"))));
+					})) : null));
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,9 +1377,9 @@ function AssetsTab(props) {
 			.catch(() => {});
 		return () => { alive = false; };
 	}, []);
-	const assets = view.assets || { accounts: [], holdings: [], totals: { totals: {} } };
-	const accounts = assets.accounts || [];
-	const holdings = assets.holdings || [];
+	const assets = view.assets;
+	const accounts = assets.accounts;
+	const holdings = assets.holdings;
 	const stockAccounts = accounts.filter((x) => x.kind === "stock");
 	const kindLabel = (kind) => t("kind." + kind);
 	// 持仓归属账户：id 优先解析为账户名，名称/未知引用原样显示（孤儿持仓可见）。
@@ -1442,7 +1444,7 @@ function AssetsTab(props) {
 
 	const { quotes, meta } = useLiveQuotes(holdings.length > 0);
 	const live = liveAssets(assets, quotes);
-	const totals = (assets.totals && assets.totals.totals) || {};
+	const totals = assets.totals.totals;
 	return h("div", { className: "dmi-root" },
 		h("div", { className: "dmi-stats" },
 			Object.entries(totals).map(([currency, bucket]) => {
@@ -1520,7 +1522,7 @@ const TAB_KEYS = ["identity", "career", "relations", "reflections", "matters", "
 /** 资料图片（attachments）：上传（直连附件路由）→ 缩略图网格 → 灯箱大图；删除带确认。 */
 function GalleryTab(props) {
 	const { view, post, busy, load } = props;
-	const list = view.attachments || [];
+	const list = view.attachments;
 	const [zoom, setZoom] = useState(null);
 	const [uploading, setUploading] = useState(false);
 	const [uploadError, setUploadError] = useState("");
@@ -1611,8 +1613,9 @@ function MyInfoSection(props, ctx) {
 	const [tab, setTab] = useState("identity");
 	const { view, error, busy, load, post } = useMyInfoData();
 	useEffect(() => {
-		relocalize = () => setLangTick((v) => v + 1);
-		return () => { relocalize = null; };
+		const update = () => setLangTick((v) => v + 1);
+		localeListeners.add(update);
+		return () => { localeListeners.delete(update); };
 	}, []);
 	useEffect(() => { load(); }, [load]);
 	const tabProps = { view, post, busy, load };
@@ -1686,12 +1689,12 @@ function CardIcon(props) {
 
 /** 卡片摘要：每个域一行主摘要（stat）+ 一行次要说明（sub）。 */
 function domainSummary(domain, view) {
-	const id = view.identity || {};
-	const career = view.career || [];
-	const relations = view.relations || [];
-	const reflections = view.reflections || [];
-	const assets = view.assets || { accounts: [], holdings: [], totals: { totals: {} } };
-	const totals = (assets.totals && assets.totals.totals) || {};
+	const id = view.identity;
+	const career = view.career;
+	const relations = view.relations;
+	const reflections = view.reflections;
+	const assets = view.assets;
+	const totals = assets.totals.totals;
 	const primary = totals.CNY || Object.values(totals)[0] || null;
 	if (domain === "identity") {
 		const stat = [id.name, id.age !== null && id.age !== undefined ? id.age + " 岁" : ""].filter(Boolean).join(" · ");
@@ -1720,7 +1723,7 @@ function domainSummary(domain, view) {
 		};
 	}
 	if (domain === "matters") {
-		const matters = view.matters || [];
+		const matters = view.matters;
 		const open = matters.filter((m) => m.status === "open");
 		const current = open.find((m) => m.nextStage) || open[0] || matters[0];
 		const next = current && current.nextStage;
@@ -1734,14 +1737,14 @@ function domainSummary(domain, view) {
 	if (domain === "assets") {
 		return {
 			stat: primary ? fmtMoney(primary.grand) : t("card.empty"),
-			sub: (assets.accounts || []).length + " " + t("card.accounts") + " · " + (assets.holdings || []).length + " " + t("card.holdings"),
-			empty: !primary && (assets.accounts || []).length === 0,
+			sub: assets.accounts.length + " " + t("card.accounts") + " · " + assets.holdings.length + " " + t("card.holdings"),
+			empty: !primary && assets.accounts.length === 0,
 		};
 	}
 	if (domain === "profile") {
-		const portrait = view.profile || { sections: [], history: [] };
-		const sections = portrait.sections || [];
-		const latest = (portrait.history || [])[0];
+		const portrait = view.profile;
+		const sections = portrait.sections;
+		const latest = portrait.history[0];
 		return {
 			stat: sections.length > 0 ? sections[0].title : t("card.empty"),
 			sub: sections.length + " " + t("profile.sectionsCount") + (latest ? " · " + latest.date : ""),
@@ -1749,7 +1752,7 @@ function domainSummary(domain, view) {
 		};
 	}
 	if (domain === "gallery") {
-		const list = (view.attachments || []);
+		const list = view.attachments;
 		const latest = list[0];
 		return {
 			stat: list.length > 0 ? list.length + " " + t("gallery.count") : t("gallery.empty"),
@@ -1763,8 +1766,8 @@ function domainSummary(domain, view) {
 /** 卡片网格里的域卡片：图标 + 摘要 + ›，点击进域详情。资产卡片在交易时段显示实时总资产。 */
 function DomainCard(props) {
 	const sum = domainSummary(props.domain, props.view);
-	const assets = props.view && props.view.assets;
-	const enabled = props.domain === "assets" && ((assets && assets.holdings) || []).length > 0;
+	const assets = props.view.assets;
+	const enabled = props.domain === "assets" && assets.holdings.length > 0;
 	const { quotes, meta } = useLiveQuotes(enabled);
 	const live = enabled ? liveAssets(assets, quotes) : null;
 	const statNode = live
@@ -1807,14 +1810,15 @@ function MyInfoPanel(props, ctx) {
 	const [page, setPage] = useState(null); // null = 卡片网格；TAB_KEYS 内的值 = 域详情页
 	const { view, error, busy, load, post } = useMyInfoData();
 	useEffect(() => {
-		relocalize = () => setLangTick((v) => v + 1);
-		return () => { relocalize = null; };
+		const update = () => setLangTick((v) => v + 1);
+		localeListeners.add(update);
+		return () => { localeListeners.delete(update); };
 	}, []);
 	useEffect(() => { load(); }, [load]);
 	const id = (view && view.identity) || {};
-	const totals = view && view.assets && view.assets.totals ? view.assets.totals.totals || {} : {};
+	const totals = view?.assets.totals.totals ?? {};
 	const grand = totals.CNY ? totals.CNY.grand : null;
-	const { quotes: panelQuotes, meta: panelQuoteMeta } = useLiveQuotes(((view && view.assets && view.assets.holdings) || []).length > 0);
+	const { quotes: panelQuotes, meta: panelQuoteMeta } = useLiveQuotes(view?.assets.holdings.length > 0);
 	const liveGrand = liveAssets(view && view.assets, panelQuotes);
 	const who = [id.name, id.age !== null && id.age !== undefined ? id.age + " 岁" : "", id.residence].filter(Boolean).join(" · ");
 	const inDetail = page !== null && TAB_KEYS.indexOf(page) >= 0;
@@ -1884,28 +1888,51 @@ function AssetOverlay(props, ctx) {
 	const { view, busy, load } = useMyInfoData();
 	useThemeTick();
 	const [expanded, setExpanded] = useState(false);
-	// 右栏停靠面板打开时浮窗整体隐藏：胶囊/速览卡是 viewport 级 fixed 定位，
-	// 会压在右栏内容上，右栏里的点击会落到「打开完整档案」上、误跳主面板。
-	// 宿主在 dock 根节点维护 [data-sidebar-right-open] 状态属性，轮询它是最稳判据。
-	const [dockOpen, setDockOpen] = useState(false);
+	const [, tick] = useState(0);
 	useEffect(() => {
-		const check = () => setDockOpen(document.querySelector('[data-sidebar-right-open]') !== null);
-		check();
-		const timer = window.setInterval(check, 400);
-		return () => { window.clearInterval(timer); };
+		const update = () => tick(n => n + 1);
+		localeListeners.add(update);
+		return () => localeListeners.delete(update);
 	}, []);
-	useEffect(() => { load(); }, [load]);
-	// 每分钟静默刷新一次（浮窗常驻，最新余额很重要）
+	const selector = "[data-sidebar-right-open]";
+	const [dockOpen, setDockOpen] = useState(() => !!document.querySelector(selector));
 	useEffect(() => {
-		const timer = window.setInterval(() => { load(); }, 60000);
-		return () => window.clearInterval(timer);
-	}, [load]);
+		// Only query the document when a marker is added, removed or toggled.
+		const containsDock = node => node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector));
+		const check = () => setDockOpen(!!document.querySelector(selector));
+		const observer = new MutationObserver(records => {
+			if (records.some(r => r.type === "attributes" || Array.prototype.some.call(r.addedNodes, containsDock)
+				|| Array.prototype.some.call(r.removedNodes, containsDock))) check();
+		});
+		observer.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: ["data-sidebar-right-open"] });
+		check();
+		return () => observer.disconnect();
+	}, []);
+	useEffect(() => {
+		if (dockOpen) return;
+		let timer, disposed = false, loading = false;
+		const refresh = async () => {
+			window.clearTimeout(timer);
+			if (disposed || loading || document.hidden) return;
+			loading = true;
+			await load();
+			loading = false;
+			if (!disposed && !document.hidden) timer = window.setTimeout(refresh, 60000);
+		};
+		document.addEventListener("visibilitychange", refresh);
+		refresh();
+		return () => {
+			disposed = true;
+			window.clearTimeout(timer);
+			document.removeEventListener("visibilitychange", refresh);
+		};
+	}, [load, dockOpen]);
 	ensureStyle();
 	const assets = (view && view.assets) || { accounts: [], holdings: [], totals: { totals: {} } };
-	const totals = (assets.totals && assets.totals.totals) || {};
+	const totals = assets.totals.totals;
 	const cny = totals.CNY || null;
-	const hasData = cny !== null || (assets.accounts || []).length > 0;
-	const { quotes: ovQuotes } = useLiveQuotes(((assets.holdings) || []).length > 0);
+	const hasData = cny !== null || assets.accounts.length > 0;
+	const { quotes: ovQuotes } = useLiveQuotes(!dockOpen && assets.holdings.length > 0);
 	const liveOv = liveAssets(assets, ovQuotes);
 	const themeClass = scopeClassOf(ctx);
 	const openPanel = () => {
@@ -1964,8 +1991,9 @@ function MyInfoDock(props, ctx) {
 	const [page, setPage] = useState(null); // null = 摘要；TAB_KEYS 值 = 栏内展开的域详情
 	useThemeTick();
 	useEffect(() => {
-		relocalize = () => tick((v) => v + 1);
-		return () => { relocalize = null; };
+		const update = () => tick((v) => v + 1);
+		localeListeners.add(update);
+		return () => { localeListeners.delete(update); };
 	}, []);
 	useEffect(() => { load(); }, [load]);
 	const inDetail = page !== null && TAB_KEYS.indexOf(page) >= 0;
@@ -2039,7 +2067,7 @@ function apply(ctx) {
 		label: () => t("panel.title"),
 	}, MyInfoIcon));
 	// 右下角资产速览浮窗：默认关闭。只有用户在「个人信息」设置里打开开关才注册 shell.overlay；
-	// 关闭即注销 slot——浮窗组件不挂载，它的 400ms 停靠栏轮询、60s 刷新、行情订阅与数据加载一概不存在。
+	// 关闭即注销 slot——浮窗组件不挂载，它的停靠栏监听、60s 刷新、行情订阅与数据加载一概不存在。
 	ctx.effect(() => {
 		const sync = () => syncOverlaySlot(ctx);
 		overlayListeners.add(sync);

@@ -10,11 +10,10 @@
  * 的 Markdown 摘要。
  */
 import {
-	StoreError, accountEntry, careerEntry, holdingEntry, identityPatch,
-	loadProfile, mutate, profileView, reflectionEntry, relationEntry, validId,
-	matterEntry, profileSectionEntry, profileHistoryEntry,
+	StoreError, loadProfile, mutate, profileView, validId, profileSectionEntry, profileHistoryEntry,
 } from './store.js';
-import { nextIdIn } from './ids.js';
+import { changeIdentity, changeStage, deleteEntry, saveEntry } from './actions.js';
+import { nextId } from './ids.js';
 import { buildBench } from './bench.js';
 
 const OBJ_SCHEMA = { type: 'object', additionalProperties: true };
@@ -67,7 +66,7 @@ function periodOf(entry) {
 }
 
 function salaryOf(entry) {
-	const s = entry.salary ?? {};
+	const s = entry.salary;
 	if (s.amount === null || s.amount === undefined) return s.notes || '';
 	const unit = { monthly: '/月', annual: '/年', hourly: '/时', total: '合计', other: '' }[s.period] ?? '';
 	return fmtMoney(s.amount, s.currency) + unit + (s.notes ? `（${s.notes}）` : '');
@@ -111,7 +110,7 @@ function renderRelations(view) {
 	if (view.relations.length === 0) return '### 周围的人\n（空，用 personal_relations 的 add 动作录入）';
 	const lines = ['### 周围的人'];
 	for (const entry of view.relations) {
-		const tags = (entry.tags ?? []).length > 0 ? ` [${entry.tags.join(', ')}]` : '';
+		const tags = entry.tags.length > 0 ? ` [${entry.tags.join(', ')}]` : '';
 		lines.push(`- **${entry.name}** — ${entry.relation}（${entry.group}）${tags}`);
 		if (entry.contact) lines.push(`  联系方式：${entry.contact}`);
 		if (entry.notes) lines.push(`  ${reading(view, entry, 'notes')}`);
@@ -130,7 +129,7 @@ function renderReflections(view) {
 			lines.push(`\n**${y}**`);
 		}
 		const title = entry.title ? `《${entry.title}》` : '';
-		const tags = (entry.tags ?? []).length > 0 ? ` [${entry.tags.join(', ')}]` : '';
+		const tags = entry.tags.length > 0 ? ` [${entry.tags.join(', ')}]` : '';
 		lines.push(`- ${entry.date} ${title}${tags}`);
 		lines.push(`  ${reading(view, entry, 'content')}`);
 	}
@@ -139,11 +138,11 @@ function renderReflections(view) {
 
 function renderMatters(view) {
 	const STATUS_LABELS = { open: '进行中', done: '已完成', dropped: '已放弃' };
-	const matters = view.matters || [];
+	const matters = view.matters;
 	if (matters.length === 0) return '### 人生事项\n（空，用 personal_matters 的 add 动作记录一件有始有终的事）';
 	const lines = ['### 人生事项（进行中在前）'];
 	for (const entry of matters) {
-		const subjects = (entry.subjects ?? []).length > 0 ? `｜主体：${entry.subjects.join('、')}` : '';
+		const subjects = entry.subjects.length > 0 ? `｜主体：${entry.subjects.join('、')}` : '';
 		const window = `${entry.start || '—'} → ${entry.status === 'open' ? '（未结束）' : entry.end || STATUS_LABELS[entry.status]}`;
 		lines.push(`\n**${entry.title}** [${STATUS_LABELS[entry.status] ?? entry.status}] ${window}${subjects}`);
 		if (entry.content) lines.push(reading(view, entry, 'content'));
@@ -159,7 +158,7 @@ function renderMatters(view) {
 
 /** 画像渲染：每个维度一段（标题加粗 + 原文），末尾附更新记录时间线。 */
 function renderProfile(view) {
-	const portrait = view.profile || { sections: [], history: [] };
+	const portrait = view.profile;
 	if (portrait.sections.length === 0 && portrait.history.length === 0) {
 		return '### 画像\n（空，用 personal_profile 的 upsert-section 动作记录对用户的理解）';
 	}
@@ -206,7 +205,7 @@ function renderAssets(view) {
 			);
 		}
 	}
-	for (const [currency, bucket] of Object.entries(totals.totals ?? {})) {
+	for (const [currency, bucket] of Object.entries(totals.totals)) {
 		lines.push(`\n**合计（${currency}）**：现金 ${fmtMoney(bucket.bank + bucket.pay)} + 股票账户 ${fmtMoney(bucket.stock)} + 持仓市值 ${fmtMoney(bucket.holdings)} = **${fmtMoney(bucket.grand)}**`);
 	}
 	return lines.join('\n');
@@ -219,15 +218,11 @@ function renderAssets(view) {
 /** 把完整档案压成对话可用的上下文摘要（身份 / 在职 / 身边的人 / 最新感悟 / 资产合计）。 */
 function contextDigest(profile) {
 	const view = profileView(profile);
-	const career = view.career || [];
+	const { career, relations, reflections, assets, matters } = view;
 	const current = career.find((x) => x.current) || null;
-	const relations = view.relations || [];
-	const reflections = view.reflections || []; // profileView 已按日期倒序
 	const latest = reflections[0] || null;
-	const assets = view.assets || { accounts: [], holdings: [], totals: { totals: {} } };
-	const totals = (assets.totals && assets.totals.totals) || {};
+	const totals = assets.totals.totals;
 	const accountName = new Map(assets.accounts.map((x) => [x.id, x.name]));
-	const matters = view.matters || [];
 	const openMatters = matters.filter((x) => x.status === 'open').slice(0, 5);
 	return {
 		identity: view.identity,
@@ -244,7 +239,7 @@ function contextDigest(profile) {
 		openMatters: openMatters.map((x) => ({
 			id: x.id,
 			title: x.title,
-			subjects: x.subjects ?? [],
+			subjects: x.subjects,
 			start: x.start || '',
 			nextStage: x.nextStage === null ? null : { date: x.nextStage.date || '', label: x.nextStage.label },
 			pendingStages: x.pendingStages,
@@ -300,7 +295,7 @@ function renderContext(digest) {
 	} else {
 		lines.push('**最新感悟**：暂无记录');
 	}
-	if ((digest.openMatters ?? []).length > 0) {
+	if (digest.openMatters.length > 0) {
 		const items = digest.openMatters.map((m) => {
 			const next = m.nextStage ? `（下一步${m.nextStage.date ? ' ' + m.nextStage.date : ''}：${m.nextStage.label}）` : '';
 			return `${m.title}${next}`;
@@ -346,12 +341,12 @@ const IDENTITY_FIELDS = [
 function searchableRecords(view, includeProfile) {
 	const keep = (fields) => fields.filter(([, , value]) => String(value ?? '') !== '');
 	const records = [];
-	const identity = view.identity ?? {};
+	const identity = view.identity;
 	const idFields = keep(IDENTITY_FIELDS.map(([key, label]) => [key, label, identity[key]]));
 	if (idFields.length > 0) {
 		records.push({ category: 'identity', id: '', title: '基本信息', subtitle: '', fields: idFields, entry: null });
 	}
-	for (const entry of view.career ?? []) {
+	for (const entry of view.career) {
 		records.push({
 			category: 'career',
 			id: entry.id,
@@ -365,7 +360,7 @@ function searchableRecords(view, includeProfile) {
 			entry,
 		});
 	}
-	for (const entry of view.relations ?? []) {
+	for (const entry of view.relations) {
 		records.push({
 			category: 'relations',
 			id: entry.id,
@@ -374,12 +369,12 @@ function searchableRecords(view, includeProfile) {
 			fields: keep([
 				['name', '姓名', entry.name], ['relation', '关系', entry.relation], ['group', '分组', entry.group],
 				['contact', '联系方式', entry.contact], ['notes', '备注', entry.notes],
-				['tags', '标签', (entry.tags ?? []).join(' ')],
+				['tags', '标签', entry.tags.join(' ')],
 			]),
 			entry,
 		});
 	}
-	for (const entry of view.reflections ?? []) {
+	for (const entry of view.reflections) {
 		records.push({
 			category: 'reflections',
 			id: entry.id,
@@ -387,12 +382,12 @@ function searchableRecords(view, includeProfile) {
 			subtitle: entry.date,
 			fields: keep([
 				['date', '日期', entry.date], ['title', '标题', entry.title],
-				['content', '正文', entry.content], ['tags', '标签', (entry.tags ?? []).join(' ')],
+				['content', '正文', entry.content], ['tags', '标签', entry.tags.join(' ')],
 			]),
 			entry,
 		});
 	}
-	for (const entry of view.matters ?? []) {
+	for (const entry of view.matters) {
 		records.push({
 			category: 'matters',
 			id: entry.id,
@@ -400,10 +395,10 @@ function searchableRecords(view, includeProfile) {
 			subtitle: entry.status === 'open' ? '进行中' : entry.status === 'done' ? '已完成' : '已放弃',
 			fields: keep([
 				['title', '事项', entry.title], ['content', '内容', entry.content],
-				['subjects', '涉及主体', (entry.subjects ?? []).join(' ')],
+				['subjects', '涉及主体', entry.subjects.join(' ')],
 				['start', '开始', entry.start], ['end', '结束', entry.end],
-				['stages', '阶段节点', (entry.stages ?? []).map((s) => `${s.date || ''} ${s.label}`).join(' ')],
-				['notes', '备注', entry.notes], ['tags', '标签', (entry.tags ?? []).join(' ')],
+				['stages', '阶段节点', entry.stages.map((s) => `${s.date || ''} ${s.label}`).join(' ')],
+				['notes', '备注', entry.notes], ['tags', '标签', entry.tags.join(' ')],
 			]),
 			entry,
 		});
@@ -416,8 +411,8 @@ function searchableRecords(view, includeProfile) {
 			entry: null,
 		});
 	}
-	const accountName = new Map((view.assets?.accounts ?? []).map((x) => [x.id, x.name]));
-	for (const entry of view.assets?.accounts ?? []) {
+	const accountName = new Map(view.assets.accounts.map((x) => [x.id, x.name]));
+	for (const entry of view.assets.accounts) {
 		records.push({
 			category: 'accounts',
 			id: entry.id,
@@ -430,7 +425,7 @@ function searchableRecords(view, includeProfile) {
 			entry,
 		});
 	}
-	for (const entry of view.assets?.holdings ?? []) {
+	for (const entry of view.assets.holdings) {
 		const owner = accountName.get(entry.account) ?? entry.account;
 		records.push({
 			category: 'holdings',
@@ -650,7 +645,7 @@ async function refreshPrices() {
 		targets.push({ id: holding.id, code: holding.code, symbol: (prefix + body).toLowerCase() });
 	}
 	if (targets.length === 0) {
-		return { action: 'refresh-prices', updated: 0, updates: [], failures, profile: profileView(loadProfile()) };
+		return { action: 'refresh-prices', updated: 0, updates: [], failures, profile: profileView(profile) };
 	}
 	const quotes = await fetchQuotes(targets.map((x) => x.symbol));
 	if (quotes.size === 0) throw new StoreError('行情接口没有返回任何报价（代码可能全部无效）');
@@ -673,8 +668,9 @@ async function refreshPrices() {
 			changePct: quote.prevClose ? Math.round(((quote.price - quote.prevClose) / quote.prevClose) * 10000) / 100 : null,
 		});
 	}
+	let saved = profile;
 	if (updates.length > 0) {
-		mutate((current) => {
+		saved = mutate((current) => {
 			const map = new Map(current.assets.holdings.map((x) => [x.id, x]));
 			for (const u of updates) {
 				const holding = map.get(u.id);
@@ -682,7 +678,7 @@ async function refreshPrices() {
 				holding.price = u.newPrice;
 				if (!holding.name && u.name) holding.name = u.name;
 			}
-		});
+		}).profile;
 	}
 	return {
 		action: 'refresh-prices',
@@ -690,7 +686,7 @@ async function refreshPrices() {
 		updates,
 		failures,
 		quotesAt: new Date().toISOString(),
-		profile: profileView(loadProfile()),
+		profile: profileView(saved),
 	};
 }
 
@@ -738,46 +734,24 @@ function renderRefresh(output) {
 }
 
 // ---------------------------------------------------------------------------
-// 通用 add/update/delete 逻辑
-// ---------------------------------------------------------------------------
-
-/**
- * 把规范化后的条目写进档案列表：id 非空则整体替换该条，否则追加新条。
- * listFn(profile) 取目标数组；kind 决定 id 前缀。
- */
-function upsertInto(listFn, kind, value, id, label) {
-	return mutate((profile) => {
-		const list = listFn(profile);
-		if (id !== '') {
-			if (!validId(id)) throw new StoreError(`${label} id 非法`);
-			const index = list.findIndex((x) => x.id === id);
-			if (index < 0) throw new StoreError(`${label} id=${id} 不存在`);
-			list[index] = { id, ...value, updatedAt: new Date().toISOString() };
-			return { id, action: 'update' };
-		}
-		const next = { id: nextIdIn(list, kind, profile.meta), ...value, updatedAt: new Date().toISOString() };
-		list.push(next);
-		return { id: next.id, action: 'add' };
-	});
+// Shared transactions already return the committed document. Do not re-read the file.
+function withView({ result, profile }) {
+	return { ...result, profile: profileView(profile) };
 }
 
-// 取 profile 上的目标列表（避免每个调用点重复样板）
-function careerList(profile) { return profile.career; }
-function relationList(profile) { return profile.relations; }
-function reflectionList(profile) { return profile.reflections; }
-function matterList(profile) { return profile.matters; }
-function accountList(profile) { return profile.assets.accounts; }
-function holdingList(profile) { return profile.assets.holdings; }
-
-function removeFrom(listFn, id, label) {
-	return mutate((profile) => {
-		if (!validId(id)) throw new StoreError(`${label} id 非法`);
-		const list = listFn(profile);
-		const index = list.findIndex((x) => x.id === id);
-		if (index < 0) throw new StoreError(`${label} id=${id} 不存在`);
-		list.splice(index, 1);
-		return { id, action: 'delete' };
-	});
+function collectionAction(kind, category, args) {
+	const action = str(args, 'action');
+	const id = str(args, 'id');
+	switch (action) {
+		case 'get': return readOne(category, id);
+		case 'list': return profileView(loadProfile());
+		case 'add': return withView(saveEntry(kind, args.entry));
+		case 'update':
+			if (!id) throw new StoreError('update 需要提供 id（先 list 查询）');
+			return withView(saveEntry(kind, args.entry, id));
+		case 'delete': return withView(deleteEntry(kind, id));
+		default: throw new StoreError('action 需是 list / get / add / update / delete');
+	}
 }
 
 // 显式 entry schema：字段规则放进参数本身（模型可见的结构化契约），
@@ -945,14 +919,7 @@ export function buildTools() {
 				const args = rawArgs || {};
 				const action = str(args, 'action');
 				if (action === 'get') return profileView(loadProfile());
-				if (action === 'patch') {
-					const patch = identityPatch(args.patch ?? {});
-					if (Object.keys(patch).length === 0) throw new StoreError('patch 里没有可识别的字段');
-					mutate((profile) => {
-						Object.assign(profile.identity, patch);
-					});
-					return profileView(loadProfile());
-				}
+				if (action === 'patch') return profileView(changeIdentity(args.patch ?? {}).profile);
 				throw new StoreError('action 需是 get 或 patch');
 			},
 		},
@@ -972,24 +939,8 @@ export function buildTools() {
 				additionalProperties: false,
 			},
 			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderCareer(unwrapView(v))) },
-			async execute(rawArgs) {
-				const args = rawArgs || {};
-				const action = str(args, 'action');
-				if (action === 'get') return readOne('career', str(args, 'id'));
-				if (action === 'list') return profileView(loadProfile());
-				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
-					throw new StoreError('update 需要提供 id（先 list 查询）');
-				}
-				if (action === 'add' || action === 'update') {
-					const value = careerEntry(args.entry);
-					const { result } = upsertInto(careerList, 'career', value, action === 'update' ? str(args, 'id') : '', '工作经历');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete') {
-					const { result } = removeFrom(careerList, str(args, 'id'), '工作经历');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				throw new StoreError('action 需是 list / get / add / update / delete');
+			async execute(args = {}) {
+				return collectionAction('career', 'career', args);
 			},
 		},
 		{
@@ -1008,24 +959,8 @@ export function buildTools() {
 				additionalProperties: false,
 			},
 			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderRelations(unwrapView(v))) },
-			async execute(rawArgs) {
-				const args = rawArgs || {};
-				const action = str(args, 'action');
-				if (action === 'get') return readOne('relations', str(args, 'id'));
-				if (action === 'list') return profileView(loadProfile());
-				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
-					throw new StoreError('update 需要提供 id（先 list 查询）');
-				}
-				if (action === 'add' || action === 'update') {
-					const value = relationEntry(args.entry);
-					const { result } = upsertInto(relationList, 'relation', value, action === 'update' ? str(args, 'id') : '', '人际关系');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete') {
-					const { result } = removeFrom(relationList, str(args, 'id'), '人际关系');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				throw new StoreError('action 需是 list / get / add / update / delete');
+			async execute(args = {}) {
+				return collectionAction('relation', 'relations', args);
 			},
 		},
 		{
@@ -1044,24 +979,8 @@ export function buildTools() {
 				additionalProperties: false,
 			},
 			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderReflections(unwrapView(v))) },
-			async execute(rawArgs) {
-				const args = rawArgs || {};
-				const action = str(args, 'action');
-				if (action === 'get') return readOne('reflections', str(args, 'id'));
-				if (action === 'list') return profileView(loadProfile());
-				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
-					throw new StoreError('update 需要提供 id（先 list 查询）');
-				}
-				if (action === 'add' || action === 'update') {
-					const value = reflectionEntry(args.entry);
-					const { result } = upsertInto(reflectionList, 'reflection', value, action === 'update' ? str(args, 'id') : '', '人生感悟');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete') {
-					const { result } = removeFrom(reflectionList, str(args, 'id'), '人生感悟');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				throw new StoreError('action 需是 list / get / add / update / delete');
+			async execute(args = {}) {
+				return collectionAction('reflection', 'reflections', args);
 			},
 		},
 		{
@@ -1083,43 +1002,11 @@ export function buildTools() {
 				additionalProperties: false,
 			},
 			output: { schema: OBJ_SCHEMA, render: (_a, v) => block(renderMatters(unwrapView(v))) },
-			async execute(rawArgs) {
-				const args = rawArgs || {};
-				const action = str(args, 'action');
-				if (action === 'get') return readOne('matters', str(args, 'id'));
-				if (action === 'list') return profileView(loadProfile());
-				if (action === 'stage') {
-					const stageLabel = str(args, 'stage');
-					if (stageLabel === '') throw new StoreError('stage 动作需要提供 stage（节点 label 子串）');
-					const done = args.done !== false;
-					const { result } = mutate((profile) => {
-						const id = str(args, 'id');
-						if (!validId(id)) throw new StoreError('人生事项 id 非法');
-						const entry = profile.matters.find((x) => x.id === id);
-						if (entry === undefined) throw new StoreError(`人生事项 id=${id} 不存在`);
-						const stages = Array.isArray(entry.stages) ? entry.stages : [];
-						const index = stages.findIndex((s) => String(s.label ?? '').includes(stageLabel));
-						if (index < 0) throw new StoreError(`阶段节点没找到（子串"${stageLabel}"）`);
-						stages[index] = { ...stages[index], done };
-						entry.stages = stages;
-						entry.updatedAt = new Date().toISOString();
-						return { id, stage: stages[index].label, done };
-					});
-					return { ...result, profile: profileView(loadProfile()) };
+			async execute(args = {}) {
+				if (args.action === 'stage') {
+					return withView(changeStage(str(args, 'id'), str(args, 'stage'), args.done !== false));
 				}
-				if (action === 'update' && (typeof args.id !== 'string' || args.id.trim() === '')) {
-					throw new StoreError('update 需要提供 id（先 list 查询）');
-				}
-				if (action === 'add' || action === 'update') {
-					const value = matterEntry(args.entry);
-					const { result } = upsertInto(matterList, 'matter', value, action === 'update' ? str(args, 'id') : '', '人生事项');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete') {
-					const { result } = removeFrom(matterList, str(args, 'id'), '人生事项');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				throw new StoreError('action 需是 list / get / add / update / delete / stage');
+				return collectionAction('matter', 'matters', args);
 			},
 		},
 		{
@@ -1151,24 +1038,11 @@ export function buildTools() {
 				if (action === 'get') return profileView(loadProfile());
 				if (action === 'refresh-prices') return refreshPrices();
 				if (action === 'bench') return buildBench(loadProfile().assets.holdings);
-				if (action === 'save-account') {
-					const value = accountEntry(args.account);
-					const { result } = upsertInto(accountList, 'account', value, str(args, 'id'), '资产账户');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete-account') {
-					const { result } = removeFrom(accountList, str(args, 'id'), '资产账户');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'save-holding') {
-					const value = holdingEntry(args.holding);
-					const { result } = upsertInto(holdingList, 'holding', value, str(args, 'id'), '持仓');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
-				if (action === 'delete-holding') {
-					const { result } = removeFrom(holdingList, str(args, 'id'), '持仓');
-					return { ...result, profile: profileView(loadProfile()) };
-				}
+				const id = str(args, 'id');
+				if (action === 'save-account') return withView(saveEntry('account', args.account, id));
+				if (action === 'delete-account') return withView(deleteEntry('account', id));
+				if (action === 'save-holding') return withView(saveEntry('holding', args.holding, id));
+				if (action === 'delete-holding') return withView(deleteEntry('holding', id));
 				throw new StoreError('action 需是 get / refresh-prices / bench / save-account / delete-account / save-holding / delete-holding');
 			},
 		},
@@ -1199,38 +1073,35 @@ export function buildTools() {
 				if (action === 'get') return profileView(loadProfile());
 				if (action === 'upsert-section') {
 					const value = profileSectionEntry({ title: args.title, content: args.content });
-					const { result } = mutate((profile) => {
+					return withView(mutate((profile) => {
 						const sections = profile.profile.sections;
 						const index = sections.findIndex((x) => x.title === value.title);
 						if (index >= 0) {
 							sections[index] = { id: sections[index].id, ...value, updatedAt: new Date().toISOString() };
 							return { id: sections[index].id, action: 'update' };
 						}
-						const next = { id: nextIdIn(sections, 'profileSection', profile.meta), ...value, updatedAt: new Date().toISOString() };
+						const next = { id: nextId(profile, 's'), ...value, updatedAt: new Date().toISOString() };
 						sections.push(next);
 						return { id: next.id, action: 'add' };
-					});
-					return { ...result, profile: profileView(loadProfile()) };
+					}));
 				}
 				if (action === 'delete-section') {
 					const id = str(args, 'id');
-					const { result } = mutate((profile) => {
+					return withView(mutate((profile) => {
 						if (!validId(id)) throw new StoreError('画像维度 id 非法');
 						const sections = profile.profile.sections;
 						const index = sections.findIndex((x) => x.id === id);
 						if (index < 0) throw new StoreError(`画像维度 id=${id} 不存在`);
 						sections.splice(index, 1);
 						return { id, action: 'delete' };
-					});
-					return { ...result, profile: profileView(loadProfile()) };
+					}));
 				}
 				if (action === 'add-history') {
 					const value = profileHistoryEntry({ date: args.date, note: args.note });
-					const { result } = mutate((profile) => {
+					return withView(mutate((profile) => {
 						profile.profile.history.push({ ...value });
 						return { action: 'add-history', date: value.date };
-					});
-					return { ...result, profile: profileView(loadProfile()) };
+					}));
 				}
 				throw new StoreError('action 需是 get / upsert-section / delete-section / add-history');
 			},

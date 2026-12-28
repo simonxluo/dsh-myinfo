@@ -6,7 +6,7 @@
 
 **A local-first personal dossier for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — who I am, what I've done, who's around me, what I've figured out, and what I own.**
 
-[![version](https://img.shields.io/badge/version-0.15.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
+[![version](https://img.shields.io/badge/version-0.16.0-0071e3)](https://github.com/simonxluo/dsh-myinfo/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](https://github.com/simonxluo/dsh-myinfo/blob/main/LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek_Harness-%E2%89%A5_0.2.1--rc.1-8957e5)](https://github.com/deepseek-ai/deepseek-harness)
 [![platform](https://img.shields.io/badge/platform-Web_%7C_Desktop-8E8E93)](https://github.com/simonxluo/dsh-myinfo)
@@ -16,6 +16,8 @@
 </div>
 
 ---
+
+**Upgrading to 0.16.0** · Back up the dossier and its attachments first. MyInfo reads the complete current version 1 document, including the portrait, attachments and ID counters. Missing sections, invalid records and unsupported versions stop the operation and leave the file untouched. Changing `dataFile` selects a different file. Move the dossier and its attachments yourself if you change its location.
 
 ## Contents
 

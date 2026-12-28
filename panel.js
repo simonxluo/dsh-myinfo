@@ -14,11 +14,10 @@
  * 合法（防跨站写入）。
  */
 import {
-	StoreError, accountEntry, careerEntry, holdingEntry, identityPatch,
-	loadProfile, mutate, profileView, reflectionEntry, relationEntry, validId,
-	matterEntry, attachmentEntry, dataFile,
+	StoreError, loadProfile, mutate, profileView, validId, attachmentEntry, dataFile,
 } from './store.js';
-import { nextIdIn } from './ids.js';
+import { changeIdentity, changeStage, deleteEntry, saveEntry } from './actions.js';
+import { nextId } from './ids.js';
 import { buildBench } from './bench.js';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -54,20 +53,7 @@ function postVerdict(headers) {
 	if (!contentType.toLowerCase().includes('application/json')) {
 		return { status: 415, message: 'dsh-myinfo panel accepts application/json only' };
 	}
-	const origin = headers.origin;
-	if (typeof origin === 'string' && origin.trim() !== '') {
-		let url;
-		try { url = new URL(origin); } catch { url = undefined; }
-		if (url !== undefined && (url.protocol === 'http:' || url.protocol === 'https:')
-			&& !LOCAL_HOSTNAMES.has(url.hostname.toLowerCase())) {
-			return { status: 403, message: `origin "${origin}" is not allowed to write dsh-myinfo data` };
-		}
-	}
-	const site = headers['sec-fetch-site'];
-	if (typeof site === 'string' && site !== '' && site !== 'same-origin' && site !== 'none') {
-		return { status: 403, message: `a ${site} request may not write dsh-myinfo data` };
-	}
-	return undefined;
+	return writeVerdict(headers);
 }
 
 function sendPanelJson(response, status, value) {
@@ -117,37 +103,6 @@ function readJsonBody(request, response) {
 }
 
 // ---------------------------------------------------------------------------
-// POST 动作
-// ---------------------------------------------------------------------------
-
-function upsert(listFn, kind, value, id, label) {
-	return mutate((profile) => {
-		const list = listFn(profile);
-		if (id !== '') {
-			if (!validId(id)) throw new StoreError(`${label} id 非法`);
-			const index = list.findIndex((x) => x.id === id);
-			if (index < 0) throw new StoreError(`${label} id=${id} 不存在`);
-			list[index] = { id, ...value, updatedAt: new Date().toISOString() };
-			return { id, action: 'update' };
-		}
-		const next = { id: nextIdIn(list, kind, profile.meta), ...value, updatedAt: new Date().toISOString() };
-		list.push(next);
-		return { id: next.id, action: 'add' };
-	});
-}
-
-function remove(listFn, id, label) {
-	return mutate((profile) => {
-		if (!validId(id)) throw new StoreError(`${label} id 非法`);
-		const list = listFn(profile);
-		const index = list.findIndex((x) => x.id === id);
-		if (index < 0) throw new StoreError(`${label} id=${id} 不存在`);
-		list.splice(index, 1);
-		return { id, action: 'delete' };
-	});
-}
-
-// ---------------------------------------------------------------------------
 // 附件（图片）：文件存 dataFile 同目录 attachments/，档案只记元数据。
 // ---------------------------------------------------------------------------
 
@@ -162,8 +117,8 @@ function attachmentsDir(fileName) {
 	return fileName === undefined ? dir : join(dir, fileName);
 }
 
-/** 附件写入门判定（同 postVerdict 的跨站检查，但不限定 JSON）。 */
-function attachPostVerdict(headers) {
+/** 附件和 JSON 共用跨站写入检查。 */
+function writeVerdict(headers) {
 	const origin = headers.origin;
 	if (typeof origin === 'string' && origin.trim() !== '') {
 		let url;
@@ -215,7 +170,7 @@ async function handleAttachment(request, response) {
 		response.end();
 		return;
 	}
-	const verdict = attachPostVerdict(request.headers);
+	const verdict = writeVerdict(request.headers);
 	if (verdict !== undefined) {
 		sendPanelJson(response, verdict.status, { ok: false, error: { code: 'untrusted', message: verdict.message } });
 		return;
@@ -251,7 +206,7 @@ async function handleAttachment(request, response) {
 	let created;
 	try {
 		created = mutate((profile) => {
-			const id = nextIdIn(profile.attachments, 'attachment', profile.meta);
+			const id = nextId(profile, 'p');
 			const file = id + ext;
 			const value = attachmentEntry({ name, mime, size: bytes.length, file, sha256, note });
 			const now = new Date().toISOString();
@@ -285,65 +240,46 @@ function applyAction(body) {
 	const id = String(body?.id ?? '').trim();
 	const done = (result) => ({ status: 200, value: result });
 	switch (action) {
-		case 'identity-patch': {
-			const patch = identityPatch(body?.patch ?? {});
-			if (Object.keys(patch).length === 0) throw new StoreError('patch 里没有可识别的字段');
-			mutate((profile) => { Object.assign(profile.identity, patch); });
-			return done({ updated: true, fields: Object.keys(patch) });
-		}
+		case 'identity-patch':
+			return done(changeIdentity(body.patch ?? {}).result);
+		case 'matter-stage':
+			return done(changeStage(id, String(body.stage ?? '').trim(), body.done !== false).result);
 		case 'career-save':
-			return done(upsert((p) => p.career, 'career', careerEntry(body?.entry), id, '工作经历').result);
+			return done(saveEntry('career', body.entry, id).result);
 		case 'career-delete':
-			return done(remove((p) => p.career, id, '工作经历').result);
+			return done(deleteEntry('career', id).result);
 		case 'relation-save':
-			return done(upsert((p) => p.relations, 'relation', relationEntry(body?.entry), id, '人际关系').result);
+			return done(saveEntry('relation', body.entry, id).result);
 		case 'relation-delete':
-			return done(remove((p) => p.relations, id, '人际关系').result);
+			return done(deleteEntry('relation', id).result);
 		case 'reflection-save':
-			return done(upsert((p) => p.reflections, 'reflection', reflectionEntry(body?.entry), id, '人生感悟').result);
+			return done(saveEntry('reflection', body.entry, id).result);
 		case 'reflection-delete':
-			return done(remove((p) => p.reflections, id, '人生感悟').result);
+			return done(deleteEntry('reflection', id).result);
 		case 'matter-save':
-			return done(upsert((p) => p.matters, 'matter', matterEntry(body?.entry), id, '人生事项').result);
+			return done(saveEntry('matter', body.entry, id).result);
 		case 'matter-delete':
-			return done(remove((p) => p.matters, id, '人生事项').result);
-		case 'matter-stage': {
-			const stageLabel = String(body?.stage ?? '').trim();
-			if (stageLabel === '') throw new StoreError('matter-stage 需要提供 stage（节点 label 子串）');
-			const stageDone = body?.done !== false;
-			return done(mutate((profile) => {
-				if (!validId(id)) throw new StoreError('人生事项 id 非法');
-				const entry = profile.matters.find((x) => x.id === id);
-				if (entry === undefined) throw new StoreError(`人生事项 id=${id} 不存在`);
-				const stages = Array.isArray(entry.stages) ? entry.stages : [];
-				const index = stages.findIndex((s) => String(s.label ?? '').includes(stageLabel));
-				if (index < 0) throw new StoreError(`阶段节点没找到（子串"${stageLabel}"）`);
-				stages[index] = { ...stages[index], done: stageDone };
-				entry.stages = stages;
-				entry.updatedAt = new Date().toISOString();
-				return { id, stage: stages[index].label, done: stageDone };
-			}).result);
-		}
+			return done(deleteEntry('matter', id).result);
 		case 'account-save':
-			return done(upsert((p) => p.assets.accounts, 'account', accountEntry(body?.entry), id, '资产账户').result);
+			return done(saveEntry('account', body.entry, id).result);
 		case 'account-delete':
-			return done(remove((p) => p.assets.accounts, id, '资产账户').result);
+			return done(deleteEntry('account', id).result);
 		case 'holding-save':
-			return done(upsert((p) => p.assets.holdings, 'holding', holdingEntry(body?.entry), id, '持仓').result);
+			return done(saveEntry('holding', body.entry, id).result);
 		case 'holding-delete':
-			return done(remove((p) => p.assets.holdings, id, '持仓').result);
+			return done(deleteEntry('holding', id).result);
 		case 'attachment-delete': {
-			const outcome = mutate((profile) => {
+			const { result: file } = mutate((profile) => {
 				if (!validId(id)) throw new StoreError('附件 id 非法');
 				const list = profile.attachments;
 				const index = list.findIndex((x) => x.id === id);
 				if (index < 0) throw new StoreError(`附件 id=${id} 不存在`);
 				const entry = list[index];
 				list.splice(index, 1);
-				unlink(attachmentsDir(entry.file)).catch(() => {}); // 文件删除 best-effort，元数据为准
-				return { id, action: 'delete' };
+				return entry.file;
 			});
-			return done(outcome.result);
+			unlink(attachmentsDir(file)).catch(() => {});
+			return done({ id, action: 'delete' });
 		}
 		default:
 			return { status: 400, error: { code: 'bad-action', message: `unknown action "${action}"` } };
@@ -445,7 +381,11 @@ export function installPanelWeb(ctx, poller) {
 					response.end();
 					return;
 				}
-				sendPanelJson(response, 200, { ok: true, value: profileView(loadProfile()).profile });
+				try {
+					sendPanelJson(response, 200, { ok: true, value: profileView(loadProfile()).profile });
+				} catch (error) {
+					sendPanelJson(response, 500, { ok: false, error: { code: 'read-failed', message: firstLine(error.message) } });
+				}
 			},
 		}));
 		webCtx.effect(() => webCtx.webServer.register({
